@@ -15,7 +15,7 @@ env:
 
 jobs:
   tests:
-    name: Tests unitaires et API (pytest)
+    name: Qualité, tests unitaires et couverture (pytest)
     runs-on: ubuntu-latest
 
     steps:
@@ -34,10 +34,19 @@ jobs:
           if [ -f requirements.txt ]; then
             pip install -r requirements.txt
           fi
-          pip install pytest
+          pip install pytest pytest-cov ruff
 
-      - name: Exécuter la suite de tests pytest
-        run: python -m pytest -v
+      - name: Vérifier la qualité du code (Ruff)
+        run: ruff check pipeline_ev_sections.py api_ev.py monitoring_drift_ev.py tests/
+
+      - name: Exécuter pytest avec couverture
+        run: |
+          python -m pytest -v \
+            --cov=pipeline_ev_sections \
+            --cov=api_ev \
+            --cov=monitoring_drift_ev \
+            --cov-report=term-missing \
+            --cov-fail-under=80
 
   docker-build:
     name: Validation build Docker

@@ -14,8 +14,9 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -43,6 +44,33 @@ COLONNES_BRUTES = [
 ]
 COLONNES_ZSCORE = [f"{col}_ZScore" for col in COLONNES_BRUTES]
 CLES_ARTEFACTS_REQUISES = ("modele", "scaler", "power_transformer")
+
+# Métriques techniques et applicatives (Prometheus)
+REQUETES_TOTAL = Counter(
+    "ev_api_requests_total",
+    "Nombre total de requêtes HTTP reçues par l'API VE",
+    ["method", "path", "status_code"],
+)
+LATENCE_REQUETES_SEC = Histogram(
+    "ev_api_request_duration_seconds",
+    "Durée de traitement des requêtes HTTP en secondes",
+    ["method", "path"],
+)
+PREDICTIONS_TOTAL = Counter(
+    "ev_api_predictions_total",
+    "Nombre total de prédictions énergétiques réussies",
+    ["version_modele"],
+)
+DERNIERE_PREDICTION_KWH = Gauge(
+    "ev_api_last_predicted_kwh",
+    "Dernière valeur de consommation prédite en kWh",
+    ["version_modele"],
+)
+INFO_MODELE = Gauge(
+    "ev_api_model_info",
+    "Indicateur actif de la version du modèle déployé",
+    ["version_modele", "artifacts_dir"],
+)
 
 
 class RequetePrediction(BaseModel):
@@ -156,9 +184,11 @@ def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePredictio
         columns=COLONNES_ZSCORE,
     )
     y_pred_trans = artefacts["modele"].predict(X_scaled)
-    y_pred_kwh = artefacts["power_transformer"].inverse_transform(
-        np.asarray(y_pred_trans).reshape(-1, 1)
-    ).ravel()[0]
+    df_pred_trans = pd.DataFrame(
+        np.asarray(y_pred_trans).reshape(-1, 1),
+        columns=["Energy_Consumption_Unifiee"],
+    )
+    y_pred_kwh = artefacts["power_transformer"].inverse_transform(df_pred_trans).ravel()[0]
 
     resultat = float(y_pred_kwh)
     if not math.isfinite(resultat):
@@ -170,13 +200,15 @@ def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePredictio
 async def lifespan(app: FastAPI):
     """Charge les artefacts au démarrage de l'application si disponibles."""
     app.state.artefacts_dir = DOSSIER_ARTEFACTS
+    INFO_MODELE.labels(version_modele=VERSION_MODELE, artifacts_dir=app.state.artefacts_dir).set(1)
     try:
         app.state.artefacts = charger_artefacts(app.state.artefacts_dir)
-        logger.info("Artefacts chargés depuis '%s'.", app.state.artefacts_dir)
+        logger.info("evenement=demarrage_api artefacts_charges=true dossier=%s", app.state.artefacts_dir)
     except FileNotFoundError as exc:
         app.state.artefacts = None
-        logger.warning("Démarrage sans artefacts préchargés : %s", exc)
+        logger.warning("evenement=demarrage_api artefacts_charges=false raison=%s", exc)
     yield
+    logger.info("evenement=arret_api version_modele=%s", VERSION_MODELE)
 
 
 app = FastAPI(
@@ -188,19 +220,29 @@ app = FastAPI(
 
 @app.middleware("http")
 async def ajouter_request_id(request: Request, call_next):
-    """Ajoute un identifiant unique à chaque requête et journalise la latence."""
+    """Ajoute un identifiant unique à chaque requête et journalise la latence et les métriques."""
     request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
     request.state.request_id = request_id
     debut = time.perf_counter()
 
     response = await call_next(request)
-    duree_ms = (time.perf_counter() - debut) * 1000.0
+    duree_sec = time.perf_counter() - debut
+    duree_ms = duree_sec * 1000.0
+    chemin = request.url.path
+
     response.headers["X-Request-ID"] = request_id
+    REQUETES_TOTAL.labels(
+        method=request.method,
+        path=chemin,
+        status_code=str(response.status_code),
+    ).inc()
+    LATENCE_REQUETES_SEC.labels(method=request.method, path=chemin).observe(duree_sec)
+
     logger.info(
         "request_id=%s method=%s path=%s status=%s duration_ms=%.2f",
         request_id,
         request.method,
-        request.url.path,
+        chemin,
         response.status_code,
         duree_ms,
     )
@@ -224,6 +266,12 @@ def health(request: Request) -> dict[str, Any]:
         "artefacts_charges": _artefacts_valides(artefacts),
         "version_modele": VERSION_MODELE,
     }
+
+
+@app.get("/metrics")
+def metrics() -> Response:
+    """Expose les métriques au format texte Prometheus."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.post("/predict", response_model=ReponsePrediction)
@@ -265,6 +313,9 @@ def predict(requete: RequetePrediction, request: Request):
             content={"detail": "Erreur interne lors de l'inférence.", "request_id": request_id},
             headers={"X-Request-ID": request_id},
         )
+
+    PREDICTIONS_TOTAL.labels(version_modele=VERSION_MODELE).inc()
+    DERNIERE_PREDICTION_KWH.labels(version_modele=VERSION_MODELE).set(consommation)
 
     if os.getenv("ENABLE_PREDICTION_LOG", "0") == "1":
         try:

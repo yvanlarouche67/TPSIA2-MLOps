@@ -1,27 +1,29 @@
-﻿# Environnement virtuel et caches Python
+# Environnements virtuels et caches Python
 .venv/
 venv/
 __pycache__/
 *.py[cod]
-*.class
+*$py.class
 *.egg-info/
 dist/
 build/
-
-# Tests et couverture
 .pytest_cache/
 .coverage
-coverage.xml
 htmlcov/
+.ruff_cache/
 
-# MLflow et artefacts locaux
+# Bases locales MLflow et registres locaux
 mlruns/
-mlflow.db
-mlflow.db-shm
-mlflow.db-wal
+mlflow*.db*
+*.sqlite
 *.sqlite3
+*.db
 
-# Variables d'environnement et éditeurs
-.env
-.vscode/
-.idea/
+# Logs locaux et fichiers temporaires
+logs/*.jsonl
+TPSIA2_files/
+~$*
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
