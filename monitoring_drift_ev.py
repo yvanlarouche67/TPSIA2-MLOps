@@ -1,237 +1,237 @@
 # -*- coding: utf-8 -*-
 """
-Journalisation des prédictions, indicateurs de monitoring et analyse
-de dérive (Data Drift) avec Evidently pour le projet MLOps VE.
+Suivi des prédictions et détection de data drift pour le pipeline consommation VE.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.stats import ks_2samp
 
-DOSSIER_LOGS_DEFAUT = Path(os.getenv("LOGS_DIR", "logs"))
-FICHIER_LOG_PREDICTIONS = DOSSIER_LOGS_DEFAUT / "predictions.jsonl"
-RAPPORT_DRIFT_HTML = DOSSIER_LOGS_DEFAUT / "rapport_data_drift.html"
-RAPPORT_DRIFT_JSON = DOSSIER_LOGS_DEFAUT / "rapport_data_drift.json"
-
-COLONNES_FEATURES = [
-    "Vitesse_Unifiee",
-    "Acceleration_Unifiee",
-    "Temperature_Unifiee",
-]
+COLONNES_CIBLES: dict[str, str] = {
+    "vitesse_kmh": "Vitesse_Unifiee",
+    "acceleration_ms2": "Acceleration_Unifiee",
+    "temperature_c": "Temperature_Unifiee",
+}
 
 
 def journaliser_prediction(
+    *,
     vitesse_kmh: float,
     acceleration_ms2: float,
     temperature_c: float,
     consommation_predite_kwh: float,
-    latence_ms: float,
-    version_modele: str = "gbr-v1",
-    request_id: str = "n/a",
-    chemin_log: Path = FICHIER_LOG_PREDICTIONS,
-) -> Path:
-    """Ajoute une ligne JSON structurée pour chaque prédiction effectuée."""
-    chemin = Path(chemin_log)
-    chemin.parent.mkdir(parents=True, exist_ok=True)
+    version_modele: str,
+    request_id: str,
+    duree_ms: float | None = None,
+    chemin_log: str | Path = "logs/predictions.jsonl",
+) -> dict[str, Any]:
+    """Ajoute un enregistrement JSON Lines dans le journal des prédictions."""
+    fichier = Path(chemin_log)
+    fichier.parent.mkdir(parents=True, exist_ok=True)
 
-    enregistrement = {
+    enregistrement: dict[str, Any] = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "request_id": request_id,
         "version_modele": version_modele,
-        "Vitesse_Unifiee": float(vitesse_kmh),
-        "Acceleration_Unifiee": float(acceleration_ms2),
-        "Temperature_Unifiee": float(temperature_c),
+        "vitesse_kmh": float(vitesse_kmh),
+        "acceleration_ms2": float(acceleration_ms2),
+        "temperature_c": float(temperature_c),
         "consommation_predite_kwh": float(consommation_predite_kwh),
-        "latence_ms": round(float(latence_ms), 3),
     }
+    if duree_ms is not None:
+        enregistrement["duree_ms"] = round(float(duree_ms), 3)
 
-    with chemin.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(enregistrement, ensure_ascii=False) + "\n")
+    with fichier.open("a", encoding="utf-8") as f:
+        f.write(json.dumps(enregistrement, ensure_ascii=False, allow_nan=False) + "\n")
 
-    return chemin
+    return enregistrement
 
 
-def charger_journal_predictions(chemin_log: Path = FICHIER_LOG_PREDICTIONS) -> pd.DataFrame:
-    """Charge l'historique des prédictions en DataFrame."""
-    chemin = Path(chemin_log)
-    if not chemin.exists():
-        return pd.DataFrame()
+def charger_predictions_jsonl(chemin_log: str | Path = "logs/predictions.jsonl") -> pd.DataFrame:
+    """Charge l'historique des prédictions depuis un fichier JSONL."""
+    fichier = Path(chemin_log)
+    if not fichier.exists() or fichier.stat().st_size == 0:
+        return pd.DataFrame(
+            columns=[
+                "timestamp_utc",
+                "request_id",
+                "version_modele",
+                "vitesse_kmh",
+                "acceleration_ms2",
+                "temperature_c",
+                "consommation_predite_kwh",
+            ]
+        )
 
     lignes: list[dict[str, Any]] = []
-    with chemin.open("r", encoding="utf-8") as f:
-        for ligne in f:
-            ligne = ligne.strip()
-            if ligne:
-                lignes.append(json.loads(ligne))
+    with fichier.open("r", encoding="utf-8") as f:
+        for num_ligne, ligne in enumerate(f, start=1):
+            contenu = ligne.strip()
+            if not contenu:
+                continue
+            try:
+                lignes.append(json.loads(contenu))
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Ligne JSON invalide dans '{fichier}' (ligne {num_ligne})") from exc
 
-    if not lignes:
-        return pd.DataFrame()
     return pd.DataFrame(lignes)
 
 
-def calculer_metriques_monitoring(chemin_log: Path = FICHIER_LOG_PREDICTIONS) -> dict[str, Any]:
-    """Calcule des indicateurs opérationnels simples à partir des logs d'inférence."""
-    df = charger_journal_predictions(chemin_log)
-    if df.empty:
-        return {
-            "nb_predictions": 0,
-            "latence_moy_ms": None,
-            "latence_p95_ms": None,
-            "kwh_moy": None,
-            "kwh_min": None,
-            "kwh_max": None,
+def calculer_psi(
+    reference: np.ndarray,
+    courant: np.ndarray,
+    nb_bins: int = 10,
+    eps: float = 1e-6,
+) -> float:
+    """Calcule le Population Stability Index (PSI) entre deux distributions numériques."""
+    ref = np.asarray(reference, dtype=float)
+    cur = np.asarray(courant, dtype=float)
+    ref = ref[np.isfinite(ref)]
+    cur = cur[np.isfinite(cur)]
+
+    if ref.size == 0 or cur.size == 0:
+        raise ValueError("Les séries de référence et courante doivent contenir des valeurs finies.")
+
+    quantiles = np.linspace(0.0, 100.0, nb_bins + 1)
+    bornes = np.percentile(ref, quantiles)
+    bornes[0] = -np.inf
+    bornes[-1] = np.inf
+    bornes = np.unique(bornes)
+
+    if bornes.size < 2:
+        return 0.0
+
+    prop_ref, _ = np.histogram(ref, bins=bornes)
+    prop_cur, _ = np.histogram(cur, bins=bornes)
+
+    pct_ref = np.clip(prop_ref / max(ref.size, 1), eps, None)
+    pct_cur = np.clip(prop_cur / max(cur.size, 1), eps, None)
+
+    psi = np.sum((pct_cur - pct_ref) * np.log(pct_cur / pct_ref))
+    return float(psi)
+
+
+def classifier_statut_drift(psi: float, p_value_ks: float, seuil_alpha: float = 0.05) -> str:
+    """Classe le niveau de dérive : 'aucun', 'modere' ou 'eleve'."""
+    if psi >= 0.25 or (psi >= 0.15 and p_value_ks < seuil_alpha):
+        return "eleve"
+    if psi >= 0.10 or p_value_ks < seuil_alpha:
+        return "modere"
+    return "aucun"
+
+
+def evaluer_data_drift(
+    df_reference: pd.DataFrame,
+    df_courant: pd.DataFrame,
+    mapping_colonnes: dict[str, str] | None = None,
+    nb_bins: int = 10,
+) -> dict[str, Any]:
+    """Évalue le drift variable par variable et produit un rapport structuré."""
+    mapping = mapping_colonnes or {}
+    resultats_variables: dict[str, dict[str, Any]] = {}
+    statuts: list[str] = []
+
+    for col_courante in df_courant.columns:
+        col_ref = mapping.get(col_courante, col_courante)
+        if col_ref not in df_reference.columns:
+            continue
+        if not (
+            pd.api.types.is_numeric_dtype(df_reference[col_ref])
+            and pd.api.types.is_numeric_dtype(df_courant[col_courante])
+        ):
+            continue
+
+        s_ref = pd.to_numeric(df_reference[col_ref], errors="coerce").dropna().to_numpy(dtype=float)
+        s_cur = pd.to_numeric(df_courant[col_courante], errors="coerce").dropna().to_numpy(dtype=float)
+        if s_ref.size == 0 or s_cur.size == 0:
+            continue
+
+        psi = calculer_psi(s_ref, s_cur, nb_bins=nb_bins)
+        ks_stat, p_val = ks_2samp(s_ref, s_cur)
+        statut = classifier_statut_drift(psi, float(p_val))
+        statuts.append(statut)
+
+        resultats_variables[col_courante] = {
+            "colonne_reference": col_ref,
+            "n_reference": int(s_ref.size),
+            "n_courant": int(s_cur.size),
+            "moyenne_reference": round(float(np.mean(s_ref)), 4),
+            "moyenne_courante": round(float(np.mean(s_cur)), 4),
+            "ecart_type_reference": round(float(np.std(s_ref, ddof=1)), 4) if s_ref.size > 1 else 0.0,
+            "ecart_type_courant": round(float(np.std(s_cur, ddof=1)), 4) if s_cur.size > 1 else 0.0,
+            "psi": round(psi, 4),
+            "ks_statistique": round(float(ks_stat), 4),
+            "ks_p_value": round(float(p_val), 6),
+            "statut_drift": statut,
         }
 
-    latences = df["latence_ms"].astype(float).to_numpy()
-    kwh = df["consommation_predite_kwh"].astype(float).to_numpy()
+    if "eleve" in statuts:
+        statut_global = "eleve"
+    elif "modere" in statuts:
+        statut_global = "modere"
+    else:
+        statut_global = "aucun"
 
     return {
-        "nb_predictions": int(len(df)),
-        "latence_moy_ms": round(float(np.mean(latences)), 3),
-        "latence_p95_ms": round(float(np.percentile(latences, 95)), 3),
-        "kwh_moy": round(float(np.mean(kwh)), 4),
-        "kwh_min": round(float(np.min(kwh)), 4),
-        "kwh_max": round(float(np.max(kwh)), 4),
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "statut_global": statut_global,
+        "nb_variables_evaluees": len(resultats_variables),
+        "variables": resultats_variables,
     }
 
 
-def simuler_donnees_courantes_derivees(
-    df_reference: pd.DataFrame,
-    decalage_vitesse_kmh: float = 22.0,
-    decalage_temp_c: float = -12.0,
-    seed: int = 42,
-) -> pd.DataFrame:
-    """Génère un échantillon courant simulé avec dérive (vitesse plus élevée, froid accru)."""
-    rng = np.random.default_rng(seed)
-    df_courant = df_reference[COLONNES_FEATURES].copy()
-    df_courant["Vitesse_Unifiee"] = np.clip(
-        df_courant["Vitesse_Unifiee"] + decalage_vitesse_kmh + rng.normal(0.0, 5.0, len(df_courant)),
-        0.0,
-        250.0,
-    )
-    df_courant["Acceleration_Unifiee"] = np.clip(
-        df_courant["Acceleration_Unifiee"] + rng.normal(0.0, 0.35, len(df_courant)),
-        -15.0,
-        15.0,
-    )
-    df_courant["Temperature_Unifiee"] = np.clip(
-        df_courant["Temperature_Unifiee"] + decalage_temp_c + rng.normal(0.0, 3.0, len(df_courant)),
-        -50.0,
-        60.0,
-    )
-    return df_courant
-
-
-def executer_rapport_drift_evidently(
-    reference_df: pd.DataFrame,
-    current_df: pd.DataFrame,
-    sortie_html: Path = RAPPORT_DRIFT_HTML,
-    sortie_json: Path = RAPPORT_DRIFT_JSON,
+def executer_monitoring_drift(
+    chemin_reference: str | Path = "data/processed/Donnees_Finales_Nettoyees.csv",
+    chemin_predictions: str | Path = "logs/predictions.jsonl",
+    chemin_rapport: str | Path = "logs/rapport_data_drift.json",
+    nb_bins: int = 10,
 ) -> dict[str, Any]:
-    """
-    Exécute une analyse de dérive avec Evidently si installé,
-    avec repli statistique (PSI / moyenne-écart-type) si la version/API diffère.
-    """
-    Path(sortie_html).parent.mkdir(parents=True, exist_ok=True)
-    colonnes = [c for c in COLONNES_FEATURES if c in reference_df.columns and c in current_df.columns]
-    ref = reference_df[colonnes].dropna()
-    cur = current_df[colonnes].dropna()
+    """Charge les données de référence et les prédictions loggées, puis écrit le rapport JSON."""
+    ref_path = Path(chemin_reference)
+    if not ref_path.exists():
+        raise FileNotFoundError(f"Fichier de référence introuvable : '{ref_path}'")
 
-    evidently_ok = False
-    drift_detecte = False
-    details_colonnes: dict[str, Any] = {}
+    df_ref = pd.read_csv(ref_path)
+    df_preds = charger_predictions_jsonl(chemin_predictions)
 
-    try:
-        from evidently.metric_preset import DataDriftPreset
-        from evidently.report import Report
+    mapping_actif: dict[str, str] = {}
+    for col_pred, col_ref in COLONNES_CIBLES.items():
+        if col_pred in df_preds.columns and col_ref in df_ref.columns:
+            mapping_actif[col_pred] = col_ref
 
-        rapport = Report(metrics=[DataDriftPreset()])
-        rapport.run(reference_data=ref, current_data=cur)
-        rapport.save_html(str(sortie_html))
-        rapport_dict = rapport.as_dict()
-        evidently_ok = True
-
-        for col in colonnes:
-            moy_ref = float(ref[col].mean())
-            moy_cur = float(cur[col].mean())
-            std_ref = float(ref[col].std(ddof=0)) or 1.0
-            ecart_types = abs(moy_cur - moy_ref) / std_ref
-            col_derive = ecart_types >= 0.5
-            drift_detecte = drift_detecte or col_derive
-            details_colonnes[col] = {
-                "moyenne_reference": round(moy_ref, 4),
-                "moyenne_courante": round(moy_cur, 4),
-                "ecart_en_ecart_type": round(ecart_types, 4),
-                "derive_detectee": col_derive,
-            }
-    except Exception as exc:
-        for col in colonnes:
-            moy_ref = float(ref[col].mean())
-            moy_cur = float(cur[col].mean())
-            std_ref = float(ref[col].std(ddof=0)) or 1.0
-            ecart_types = abs(moy_cur - moy_ref) / std_ref
-            col_derive = ecart_types >= 0.5
-            drift_detecte = drift_detecte or col_derive
-            details_colonnes[col] = {
-                "moyenne_reference": round(moy_ref, 4),
-                "moyenne_courante": round(moy_cur, 4),
-                "ecart_en_ecart_type": round(ecart_types, 4),
-                "derive_detectee": col_derive,
-                "note_evidently": str(exc),
-            }
-
-    resume = {
-        "horodatage_utc": datetime.now(timezone.utc).isoformat(),
-        "evidently_rapport_genere": evidently_ok,
-        "rapport_html": str(sortie_html) if evidently_ok else None,
-        "drift_global_detecte": bool(drift_detecte),
-        "nb_lignes_reference": int(len(ref)),
-        "nb_lignes_courantes": int(len(cur)),
-        "colonnes": details_colonnes,
-    }
-
-    with Path(sortie_json).open("w", encoding="utf-8") as f:
-        json.dump(resume, f, indent=2, ensure_ascii=False)
-
-    return resume
-
-
-def _cli() -> None:
-    import argparse
-    from pipeline_ev_sections import section1_charger_et_preparer_donnees
-
-    parser = argparse.ArgumentParser(
-        description="CLI de monitoring et simulation de dérive (Data Drift) VE."
-    )
-    sous = parser.add_subparsers(dest="commande", required=True)
-
-    sous.add_parser("metriques", help="Affiche les indicateurs de monitoring à partir des logs.")
-
-    p_sim = sous.add_parser("simuler-drift", help="Simule une dérive et génère le rapport.")
-    p_sim.add_argument("--decalage-vitesse", type=float, default=22.0)
-    p_sim.add_argument("--decalage-temp", type=float, default=-12.0)
-
-    args = parser.parse_args()
-
-    if args.commande == "metriques":
-        print(json.dumps(calculer_metriques_monitoring(), indent=2, ensure_ascii=False))
-    elif args.commande == "simuler-drift":
-        df_ref = section1_charger_et_preparer_donnees()
-        df_cur = simuler_donnees_courantes_derivees(
-            df_ref,
-            decalage_vitesse_kmh=args.decalage_vitesse,
-            decalage_temp_c=args.decalage_temp,
+    if df_preds.empty or not mapping_actif:
+        rapport: dict[str, Any] = {
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "statut_global": "indisponible",
+            "nb_variables_evaluees": 0,
+            "raison": "Aucune prédiction disponible ou colonnes incompatibles dans le journal.",
+            "variables": {},
+        }
+    else:
+        rapport = evaluer_data_drift(
+            df_reference=df_ref,
+            df_courant=df_preds[list(mapping_actif.keys())],
+            mapping_colonnes=mapping_actif,
+            nb_bins=nb_bins,
         )
-        res = executer_rapport_drift_evidently(df_ref, df_cur)
-        print(json.dumps(res, indent=2, ensure_ascii=False))
+
+    rapport_path = Path(chemin_rapport)
+    rapport_path.parent.mkdir(parents=True, exist_ok=True)
+    rapport_path.write_text(
+        json.dumps(rapport, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+    return rapport
 
 
 if __name__ == "__main__":
-    _cli()
+    sortie = executer_monitoring_drift()
+    print(json.dumps(sortie, indent=2, ensure_ascii=False))

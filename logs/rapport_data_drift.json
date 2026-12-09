@@ -1,31 +1,46 @@
 {
-  "horodatage_utc": "2026-12-09T02:51:42.190174+00:00",
-  "evidently_rapport_genere": false,
-  "rapport_html": null,
-  "drift_global_detecte": true,
-  "nb_lignes_reference": 15000,
-  "nb_lignes_courantes": 15000,
-  "colonnes": {
-    "Vitesse_Unifiee": {
+  "timestamp_utc": "2026-12-09T06:02:39.290553+00:00",
+  "statut_global": "eleve",
+  "nb_variables_evaluees": 3,
+  "variables": {
+    "vitesse_kmh": {
+      "colonne_reference": "Vitesse_Unifiee",
+      "n_reference": 15000,
+      "n_courant": 1,
       "moyenne_reference": 59.3037,
-      "moyenne_courante": 81.255,
-      "ecart_en_ecart_type": 0.636,
-      "derive_detectee": true,
-      "note_evidently": "No module named 'evidently.metric_preset'"
+      "moyenne_courante": 90.0,
+      "ecart_type_reference": 34.5151,
+      "ecart_type_courant": 0.0,
+      "psi": 12.4339,
+      "ks_statistique": 0.7579,
+      "ks_p_value": 0.484267,
+      "statut_drift": "eleve"
     },
-    "Acceleration_Unifiee": {
+    "acceleration_ms2": {
+      "colonne_reference": "Acceleration_Unifiee",
+      "n_reference": 15000,
+      "n_courant": 1,
       "moyenne_reference": 0.0115,
-      "moyenne_courante": 0.0206,
-      "ecart_en_ecart_type": 0.0053,
-      "derive_detectee": false,
-      "note_evidently": "No module named 'evidently.metric_preset'"
+      "moyenne_courante": 0.1,
+      "ecart_type_reference": 1.732,
+      "ecart_type_courant": 0.0,
+      "psi": 12.4339,
+      "ks_statistique": 0.5169,
+      "ks_p_value": 0.966267,
+      "statut_drift": "eleve"
     },
-    "Temperature_Unifiee": {
+    "temperature_c": {
+      "colonne_reference": "Temperature_Unifiee",
+      "n_reference": 15000,
+      "n_courant": 1,
       "moyenne_reference": 10.584,
-      "moyenne_courante": -1.4376,
-      "ecart_en_ecart_type": 1.085,
-      "derive_detectee": true,
-      "note_evidently": "No module named 'evidently.metric_preset'"
+      "moyenne_courante": -10.0,
+      "ecart_type_reference": 11.0804,
+      "ecart_type_courant": 0.0,
+      "psi": 15.1452,
+      "ks_statistique": 1.0,
+      "ks_p_value": 0.0,
+      "statut_drift": "eleve"
     }
   }
 }

@@ -1,1 +1,2 @@
 {"timestamp_utc": "2026-12-09T02:48:17.909177+00:00", "request_id": "demo-1", "version_modele": "gbr-v1", "Vitesse_Unifiee": 85.0, "Acceleration_Unifiee": 0.3, "Temperature_Unifiee": -10.0, "consommation_predite_kwh": 11.4, "latence_ms": 14.2}
+{"timestamp_utc": "2026-12-09T05:59:27.521447+00:00", "request_id": "test-local-001", "version_modele": "best_gbr_v1", "vitesse_kmh": 90.0, "acceleration_ms2": 0.1, "temperature_c": -10.0, "consommation_predite_kwh": 8.897956141278158}

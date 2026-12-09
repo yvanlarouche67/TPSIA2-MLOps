@@ -266,6 +266,21 @@ def predict(requete: RequetePrediction, request: Request):
             headers={"X-Request-ID": request_id},
         )
 
+    if os.getenv("ENABLE_PREDICTION_LOG", "0") == "1":
+        try:
+            from monitoring_drift_ev import journaliser_prediction
+
+            journaliser_prediction(
+                vitesse_kmh=requete.vitesse_kmh,
+                acceleration_ms2=requete.acceleration_ms2,
+                temperature_c=requete.temperature_c,
+                consommation_predite_kwh=consommation,
+                version_modele=VERSION_MODELE,
+                request_id=request_id,
+            )
+        except Exception as exc:
+            logger.warning("Journalisation ignorée (request_id=%s) : %s", request_id, exc)
+
     return ReponsePrediction(
         consommation_predite_kwh=consommation,
         vitesse_kmh=requete.vitesse_kmh,
