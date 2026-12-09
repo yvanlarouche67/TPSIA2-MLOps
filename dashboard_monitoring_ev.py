@@ -70,7 +70,11 @@ def construire_synthese_monitoring(
         else [],
     }
     if not df_preds.empty and "consommation_predite_kwh" in df_preds.columns:
-        conso = pd.to_numeric(df_preds["consommation_predite_kwh"], errors="coerce").dropna().to_numpy(dtype=float)
+        conso = (
+            pd.to_numeric(df_preds["consommation_predite_kwh"], errors="coerce")
+            .dropna()
+            .to_numpy(dtype=float)
+        )
         if conso.size > 0:
             stats_predictions["conso_moyenne_kwh"] = round(float(np.mean(conso)), 4)
             stats_predictions["conso_min_kwh"] = round(float(np.min(conso)), 4)
@@ -81,7 +85,9 @@ def construire_synthese_monitoring(
         "metriques_techniques": metriques_techniques,
         "predictions": stats_predictions,
         "evaluation_modele": rapport_eval.get("metriques_kwh", {}),
-        "version_modele_reference": rapport_eval.get("version_modele", os.getenv("MODEL_VERSION", "best_gbr_v1")),
+        "version_modele_reference": rapport_eval.get(
+            "version_modele", os.getenv("MODEL_VERSION", "best_gbr_v1")
+        ),
         "drift": {
             "statut_global": rapport_drift.get("statut_global", "indisponible"),
             "alerte_declenchee": bool(rapport_drift.get("alerte_declenchee", False)),
