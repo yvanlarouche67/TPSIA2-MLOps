@@ -62,7 +62,9 @@ def journaliser_prediction(
     return enregistrement
 
 
-def charger_predictions_jsonl(chemin_log: str | Path = "logs/predictions.jsonl") -> pd.DataFrame:
+def charger_predictions_jsonl(
+    chemin_log: str | Path = "logs/predictions.jsonl",
+) -> pd.DataFrame:
     """Charge l'historique des prédictions depuis un fichier JSONL."""
     fichier = Path(chemin_log)
     if not fichier.exists() or fichier.stat().st_size == 0:
@@ -87,7 +89,9 @@ def charger_predictions_jsonl(chemin_log: str | Path = "logs/predictions.jsonl")
             try:
                 lignes.append(json.loads(contenu))
             except json.JSONDecodeError as exc:
-                raise ValueError(f"Ligne JSON invalide dans '{fichier}' (ligne {num_ligne})") from exc
+                raise ValueError(
+                    f"Ligne JSON invalide dans '{fichier}' (ligne {num_ligne})"
+                ) from exc
 
     return pd.DataFrame(lignes)
 
@@ -105,7 +109,9 @@ def calculer_psi(
     cur = cur[np.isfinite(cur)]
 
     if ref.size == 0 or cur.size == 0:
-        raise ValueError("Les séries de référence et courante doivent contenir des valeurs finies.")
+        raise ValueError(
+            "Les séries de référence et courante doivent contenir des valeurs finies."
+        )
 
     quantiles = np.linspace(0.0, 100.0, nb_bins + 1)
     bornes = np.percentile(ref, quantiles)
@@ -126,7 +132,9 @@ def calculer_psi(
     return float(psi)
 
 
-def classifier_statut_drift(psi: float, p_value_ks: float, seuil_alpha: float = 0.05) -> str:
+def classifier_statut_drift(
+    psi: float, p_value_ks: float, seuil_alpha: float = 0.05
+) -> str:
     """Classe le niveau de dérive : 'aucun', 'modere' ou 'eleve'."""
     if psi >= 0.25 or (psi >= 0.15 and p_value_ks < seuil_alpha):
         return "eleve"
@@ -158,8 +166,16 @@ def evaluer_data_drift(
         ):
             continue
 
-        s_ref = pd.to_numeric(df_reference[col_ref], errors="coerce").dropna().to_numpy(dtype=float)
-        s_cur = pd.to_numeric(df_courant[col_courante], errors="coerce").dropna().to_numpy(dtype=float)
+        s_ref = (
+            pd.to_numeric(df_reference[col_ref], errors="coerce")
+            .dropna()
+            .to_numpy(dtype=float)
+        )
+        s_cur = (
+            pd.to_numeric(df_courant[col_courante], errors="coerce")
+            .dropna()
+            .to_numpy(dtype=float)
+        )
         if s_ref.size == 0 or s_cur.size == 0:
             continue
 
@@ -177,8 +193,12 @@ def evaluer_data_drift(
             "n_courant": int(s_cur.size),
             "moyenne_reference": round(float(np.mean(s_ref)), 4),
             "moyenne_courante": round(float(np.mean(s_cur)), 4),
-            "ecart_type_reference": round(float(np.std(s_ref, ddof=1)), 4) if s_ref.size > 1 else 0.0,
-            "ecart_type_courant": round(float(np.std(s_cur, ddof=1)), 4) if s_cur.size > 1 else 0.0,
+            "ecart_type_reference": round(float(np.std(s_ref, ddof=1)), 4)
+            if s_ref.size > 1
+            else 0.0,
+            "ecart_type_courant": round(float(np.std(s_cur, ddof=1)), 4)
+            if s_cur.size > 1
+            else 0.0,
             "psi": round(psi, 4),
             "ks_statistique": round(float(ks_stat), 4),
             "ks_p_value": round(float(p_val), 6),
@@ -226,25 +246,49 @@ def simuler_data_drift(
     requis = list(COLONNES_CIBLES.values())
     manquantes = [c for c in requis if c not in df_reference.columns]
     if manquantes:
-        raise ValueError(f"Colonnes de référence manquantes pour la simulation : {manquantes}")
+        raise ValueError(
+            f"Colonnes de référence manquantes pour la simulation : {manquantes}"
+        )
     if n_echantillons <= 0:
         raise ValueError("n_echantillons doit être strictement positif.")
 
     rng = np.random.default_rng(random_state)
-    echantillon = df_reference[requis].dropna().sample(
-        n=n_echantillons,
-        replace=len(df_reference) < n_echantillons,
-        random_state=random_state,
-    ).copy()
+    echantillon = (
+        df_reference[requis]
+        .dropna()
+        .sample(
+            n=n_echantillons,
+            replace=len(df_reference) < n_echantillons,
+            random_state=random_state,
+        )
+        .copy()
+    )
 
     vit = echantillon["Vitesse_Unifiee"].to_numpy(dtype=float) + delta_vitesse_kmh
-    acc = echantillon["Acceleration_Unifiee"].to_numpy(dtype=float) + delta_acceleration_ms2
-    temp = echantillon["Temperature_Unifiee"].to_numpy(dtype=float) + delta_temperature_c
+    acc = (
+        echantillon["Acceleration_Unifiee"].to_numpy(dtype=float)
+        + delta_acceleration_ms2
+    )
+    temp = (
+        echantillon["Temperature_Unifiee"].to_numpy(dtype=float) + delta_temperature_c
+    )
 
     if bruit_std_ratio > 0:
-        vit = vit + rng.normal(0.0, max(float(np.std(vit, ddof=1)), 1.0) * bruit_std_ratio, size=n_echantillons)
-        acc = acc + rng.normal(0.0, max(float(np.std(acc, ddof=1)), 0.1) * bruit_std_ratio, size=n_echantillons)
-        temp = temp + rng.normal(0.0, max(float(np.std(temp, ddof=1)), 1.0) * bruit_std_ratio, size=n_echantillons)
+        vit = vit + rng.normal(
+            0.0,
+            max(float(np.std(vit, ddof=1)), 1.0) * bruit_std_ratio,
+            size=n_echantillons,
+        )
+        acc = acc + rng.normal(
+            0.0,
+            max(float(np.std(acc, ddof=1)), 0.1) * bruit_std_ratio,
+            size=n_echantillons,
+        )
+        temp = temp + rng.normal(
+            0.0,
+            max(float(np.std(temp, ddof=1)), 1.0) * bruit_std_ratio,
+            size=n_echantillons,
+        )
 
     df_simule = pd.DataFrame(
         {
@@ -331,7 +375,9 @@ def executer_monitoring_drift(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Suivi et simulation de data drift VE.")
+    parser = argparse.ArgumentParser(
+        description="Suivi et simulation de data drift VE."
+    )
     parser.add_argument(
         "--simuler-drift",
         action="store_true",

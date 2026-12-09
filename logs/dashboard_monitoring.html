@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Dashboard MLOps — Consommation VE</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #f5f7fa; color: #1f2937; }
+    h1 { margin-bottom: 4px; }
+    .meta { color: #6b7280; font-size: 0.9em; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #ffffff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .kpi { font-size: 1.6em; font-weight: bold; color: #0f766e; margin-top: 6px; }
+    table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e5e7eb; text-align: left; font-size: 0.92em; }
+    th { background: #111827; color: #ffffff; }
+  </style>
+</head>
+<body>
+  <h1>Monitoring &amp; Observabilité — Prédiction Consommation VE</h1>
+  <div class="meta">Généré le (UTC) : 2026-12-09T22:39:52.391710+00:00 | Modèle : best_gbr_v1</div>
+
+  <div class="grid">
+    <div class="card">
+      <div>Prédictions journalisées</div>
+      <div class="kpi">2</div>
+      <div>Moyenne : 10.149 kWh</div>
+    </div>
+    <div class="card">
+      <div>Performance modèle (Test kWh)</div>
+      <div class="kpi">RMSE -</div>
+      <div>MAE : - kWh</div>
+    </div>
+    <div class="card">
+      <div>Statut Data Drift</div>
+      <div class="kpi">eleve</div>
+      <div>Alerte : OUI (seuil PSI 0.25)</div>
+    </div>
+    <div class="card">
+      <div>Métriques techniques hôte</div>
+      <div class="kpi">CPU : 16 cœurs</div>
+      <div>Python 3.12.7 (Windows)</div>
+    </div>
+  </div>
+
+  <h2>Détail du Data Drift par variable</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Variable</th>
+        <th>N réf.</th>
+        <th>N courant</th>
+        <th>Moy. réf.</th>
+        <th>Moy. courante</th>
+        <th>PSI</th>
+        <th>KS stat</th>
+        <th>Statut</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>vitesse_kmh</td><td>15000</td><td>200</td><td>59.3037</td><td>84.7135</td><td>1.5468</td><td>0.2519</td><td><strong>eleve</strong></td></tr>
+<tr><td>acceleration_ms2</td><td>15000</td><td>200</td><td>0.0115</td><td>0.8279</td><td>0.3056</td><td>0.1867</td><td><strong>eleve</strong></td></tr>
+<tr><td>temperature_c</td><td>15000</td><td>200</td><td>10.584</td><td>-8.9289</td><td>6.7036</td><td>0.7217</td><td><strong>eleve</strong></td></tr>
+
+    </tbody>
+  </table>
+</body>
+</html>

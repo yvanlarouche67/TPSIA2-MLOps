@@ -16,7 +16,13 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 from pydantic import BaseModel, Field
 
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -97,9 +103,13 @@ def charger_artefacts(dossier_artefacts: str = DOSSIER_ARTEFACTS) -> dict[str, A
     chemins = {
         "modele": os.path.join(dossier_artefacts, "best_gbr_model.joblib"),
         "scaler": os.path.join(dossier_artefacts, "scaler.joblib"),
-        "power_transformer": os.path.join(dossier_artefacts, "power_transformer.joblib"),
+        "power_transformer": os.path.join(
+            dossier_artefacts, "power_transformer.joblib"
+        ),
     }
-    fichiers_manquants = [nom for nom, chemin in chemins.items() if not os.path.exists(chemin)]
+    fichiers_manquants = [
+        nom for nom, chemin in chemins.items() if not os.path.exists(chemin)
+    ]
     if fichiers_manquants:
         raise FileNotFoundError(
             f"Artefacts manquants dans '{dossier_artefacts}' : {', '.join(fichiers_manquants)}"
@@ -116,7 +126,10 @@ def _artefacts_valides(artefacts: Any) -> bool:
     """Vérifie que le dictionnaire d'artefacts est non vide et complet."""
     if not isinstance(artefacts, dict) or not artefacts:
         return False
-    return all(cle in artefacts and artefacts[cle] is not None for cle in CLES_ARTEFACTS_REQUISES)
+    return all(
+        cle in artefacts and artefacts[cle] is not None
+        for cle in CLES_ARTEFACTS_REQUISES
+    )
 
 
 def valider_regles_physiques(
@@ -167,7 +180,9 @@ def valider_regles_physiques(
         )
 
 
-def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePrediction) -> float:
+def calculer_prediction_kwh(
+    artefacts: dict[str, Any], requete: RequetePrediction
+) -> float:
     """Calcule la prédiction de consommation en kWh à partir des artefacts et de la requête."""
     df_brut = pd.DataFrame(
         [
@@ -188,7 +203,9 @@ def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePredictio
         np.asarray(y_pred_trans).reshape(-1, 1),
         columns=["Energy_Consumption_Unifiee"],
     )
-    y_pred_kwh = artefacts["power_transformer"].inverse_transform(df_pred_trans).ravel()[0]
+    y_pred_kwh = (
+        artefacts["power_transformer"].inverse_transform(df_pred_trans).ravel()[0]
+    )
 
     resultat = float(y_pred_kwh)
     if not math.isfinite(resultat):
@@ -200,10 +217,15 @@ def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePredictio
 async def lifespan(app: FastAPI):
     """Charge les artefacts au démarrage de l'application si disponibles."""
     app.state.artefacts_dir = DOSSIER_ARTEFACTS
-    INFO_MODELE.labels(version_modele=VERSION_MODELE, artifacts_dir=app.state.artefacts_dir).set(1)
+    INFO_MODELE.labels(
+        version_modele=VERSION_MODELE, artifacts_dir=app.state.artefacts_dir
+    ).set(1)
     try:
         app.state.artefacts = charger_artefacts(app.state.artefacts_dir)
-        logger.info("evenement=demarrage_api artefacts_charges=true dossier=%s", app.state.artefacts_dir)
+        logger.info(
+            "evenement=demarrage_api artefacts_charges=true dossier=%s",
+            app.state.artefacts_dir,
+        )
     except FileNotFoundError as exc:
         app.state.artefacts = None
         logger.warning("evenement=demarrage_api artefacts_charges=false raison=%s", exc)
@@ -307,10 +329,15 @@ def predict(requete: RequetePrediction, request: Request):
     except HTTPException:
         raise
     except Exception as exc:
-        logger.exception("Erreur lors de l'inférence (request_id=%s) : %s", request_id, exc)
+        logger.exception(
+            "Erreur lors de l'inférence (request_id=%s) : %s", request_id, exc
+        )
         return JSONResponse(
             status_code=500,
-            content={"detail": "Erreur interne lors de l'inférence.", "request_id": request_id},
+            content={
+                "detail": "Erreur interne lors de l'inférence.",
+                "request_id": request_id,
+            },
             headers={"X-Request-ID": request_id},
         )
 
@@ -330,7 +357,9 @@ def predict(requete: RequetePrediction, request: Request):
                 request_id=request_id,
             )
         except Exception as exc:
-            logger.warning("Journalisation ignorée (request_id=%s) : %s", request_id, exc)
+            logger.warning(
+                "Journalisation ignorée (request_id=%s) : %s", request_id, exc
+            )
 
     return ReponsePrediction(
         consommation_predite_kwh=consommation,

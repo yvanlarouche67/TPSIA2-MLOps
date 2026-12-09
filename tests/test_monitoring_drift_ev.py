@@ -90,7 +90,9 @@ def test_simulation_controlee_et_rapport_drift(tmp_path: Path):
 
     df_sim = simuler_data_drift(df_ref, n_echantillons=150, random_state=42)
     assert len(df_sim) == 150
-    assert float(df_sim["temperature_c"].mean()) < float(df_ref["Temperature_Unifiee"].mean())
+    assert float(df_sim["temperature_c"].mean()) < float(
+        df_ref["Temperature_Unifiee"].mean()
+    )
     assert float(df_sim["vitesse_kmh"].mean()) > float(df_ref["Vitesse_Unifiee"].mean())
 
     rapport = executer_monitoring_drift(
@@ -116,16 +118,26 @@ def test_evaluer_data_drift_donnees_similaires():
     df_ref = _df_reference_test(n=400)
     df_cur = pd.DataFrame(
         {
-            "vitesse_kmh": df_ref["Vitesse_Unifiee"].sample(frac=1.0, random_state=1).to_numpy(),
-            "acceleration_ms2": df_ref["Acceleration_Unifiee"].sample(frac=1.0, random_state=2).to_numpy(),
-            "temperature_c": df_ref["Temperature_Unifiee"].sample(frac=1.0, random_state=3).to_numpy(),
+            "vitesse_kmh": df_ref["Vitesse_Unifiee"]
+            .sample(frac=1.0, random_state=1)
+            .to_numpy(),
+            "acceleration_ms2": df_ref["Acceleration_Unifiee"]
+            .sample(frac=1.0, random_state=2)
+            .to_numpy(),
+            "temperature_c": df_ref["Temperature_Unifiee"]
+            .sample(frac=1.0, random_state=3)
+            .to_numpy(),
         }
     )
-    rapport = evaluer_data_drift(df_ref, df_cur, mapping_colonnes={
-        "vitesse_kmh": "Vitesse_Unifiee",
-        "acceleration_ms2": "Acceleration_Unifiee",
-        "temperature_c": "Temperature_Unifiee",
-    })
+    rapport = evaluer_data_drift(
+        df_ref,
+        df_cur,
+        mapping_colonnes={
+            "vitesse_kmh": "Vitesse_Unifiee",
+            "acceleration_ms2": "Acceleration_Unifiee",
+            "temperature_c": "Temperature_Unifiee",
+        },
+    )
     assert rapport["statut_global"] == "aucun"
     assert rapport["alerte_declenchee"] is False
 

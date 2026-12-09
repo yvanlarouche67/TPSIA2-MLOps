@@ -75,7 +75,12 @@ def _lire_csv_avec_retry(
                 tentative,
             )
             return df
-        except (OSError, pd.errors.EmptyDataError, pd.errors.ParserError, ValueError) as exc:
+        except (
+            OSError,
+            pd.errors.EmptyDataError,
+            pd.errors.ParserError,
+            ValueError,
+        ) as exc:
             derniere_erreur = exc
             logger.warning(
                 "evenement=echec_tentative_extraction fichier=%s tentative=%d/%d erreur=%s",
@@ -105,7 +110,9 @@ def _enregistrer_tracabilite_extraction(
     os.makedirs(os.path.dirname(chemin_manifeste), exist_ok=True)
     with open(chemin_manifeste, "w", encoding="utf-8") as f:
         json.dump(details, f, indent=2, ensure_ascii=False)
-    logger.info("evenement=manifeste_extraction_sauvegarde fichier=%s", chemin_manifeste)
+    logger.info(
+        "evenement=manifeste_extraction_sauvegarde fichier=%s", chemin_manifeste
+    )
 
 
 def section1_charger_et_preparer_donnees(
@@ -130,7 +137,9 @@ def section1_charger_et_preparer_donnees(
             logger.error("evenement=erreur_parsing_timestamp erreur=%s", exc)
             raise ValueError(f"Erreur de conversion des horodatages : {exc}") from exc
 
-        df_fusionne = pd.merge(donnee1.reset_index(), donnee2, on="Timestamp", how="outer")
+        df_fusionne = pd.merge(
+            donnee1.reset_index(), donnee2, on="Timestamp", how="outer"
+        )
         logger.info(
             "evenement=fusion_sources_ok lignes_energie=%d lignes_adas=%d lignes_fusionnees=%d",
             donnee1.shape[0],
@@ -151,19 +160,31 @@ def section1_charger_et_preparer_donnees(
             "energy_consumption",
             "weather_condition",
         ]
-        colonnes_manquantes = [c for c in colonnes_utiles if c not in df_fusionne.columns]
+        colonnes_manquantes = [
+            c for c in colonnes_utiles if c not in df_fusionne.columns
+        ]
         if colonnes_manquantes:
-            logger.error("evenement=colonnes_attendues_absentes colonnes=%s", colonnes_manquantes)
-            raise KeyError(f"Colonnes attendues absentes après fusion : {colonnes_manquantes}")
+            logger.error(
+                "evenement=colonnes_attendues_absentes colonnes=%s", colonnes_manquantes
+            )
+            raise KeyError(
+                f"Colonnes attendues absentes après fusion : {colonnes_manquantes}"
+            )
 
         mat_net = df_fusionne[colonnes_utiles].copy()
 
-        mat_net["Vitesse_Unifiee"] = mat_net["Speed_kmh"].combine_first(mat_net["speed_kmh"])
-        mat_net["Acceleration_Unifiee"] = mat_net["Acceleration_ms2"].combine_first(mat_net["acceleration_mps2"])
-        mat_net["Temperature_Unifiee"] = mat_net["Temperature_C"].combine_first(mat_net["weather_condition"])
-        mat_net["Energy_Consumption_Unifiee"] = mat_net["Energy_Consumption_kWh"].combine_first(
-            mat_net["energy_consumption"]
+        mat_net["Vitesse_Unifiee"] = mat_net["Speed_kmh"].combine_first(
+            mat_net["speed_kmh"]
         )
+        mat_net["Acceleration_Unifiee"] = mat_net["Acceleration_ms2"].combine_first(
+            mat_net["acceleration_mps2"]
+        )
+        mat_net["Temperature_Unifiee"] = mat_net["Temperature_C"].combine_first(
+            mat_net["weather_condition"]
+        )
+        mat_net["Energy_Consumption_Unifiee"] = mat_net[
+            "Energy_Consumption_kWh"
+        ].combine_first(mat_net["energy_consumption"])
 
         mat_net_fin = mat_net[
             [
@@ -220,8 +241,16 @@ def section1_charger_et_preparer_donnees(
                 "horodatage_utc": datetime.now(timezone.utc).isoformat(),
                 "mode": "sources_brutes",
                 "sources": [
-                    {"fichier": fichier_energie, "lignes": int(donnee1.shape[0]), "colonnes": int(donnee1.shape[1])},
-                    {"fichier": fichier_adas, "lignes": int(donnee2.shape[0]), "colonnes": int(donnee2.shape[1])},
+                    {
+                        "fichier": fichier_energie,
+                        "lignes": int(donnee1.shape[0]),
+                        "colonnes": int(donnee1.shape[1]),
+                    },
+                    {
+                        "fichier": fichier_adas,
+                        "lignes": int(donnee2.shape[0]),
+                        "colonnes": int(donnee2.shape[1]),
+                    },
                 ],
                 "lignes_fusionnees": int(df_fusionne.shape[0]),
                 "lignes_na_supprimees": int(nb_supprimees_na),
@@ -232,7 +261,9 @@ def section1_charger_et_preparer_donnees(
         return mat_net_fin
 
     if os.path.exists(fichier_nettoye_fallback):
-        logger.info("evenement=chargement_fallback_nettoye fichier=%s", fichier_nettoye_fallback)
+        logger.info(
+            "evenement=chargement_fallback_nettoye fichier=%s", fichier_nettoye_fallback
+        )
         mat_net_fin = _lire_csv_avec_retry(fichier_nettoye_fallback, sep=",")
         if "Unnamed: 0" in mat_net_fin.columns:
             mat_net_fin.drop(columns=["Unnamed: 0"], inplace=True)
@@ -242,7 +273,12 @@ def section1_charger_et_preparer_donnees(
             {
                 "horodatage_utc": datetime.now(timezone.utc).isoformat(),
                 "mode": "fallback_nettoye",
-                "sources": [{"fichier": fichier_nettoye_fallback, "lignes": int(len(mat_net_fin))}],
+                "sources": [
+                    {
+                        "fichier": fichier_nettoye_fallback,
+                        "lignes": int(len(mat_net_fin)),
+                    }
+                ],
                 "lignes_finales": int(len(mat_net_fin)),
                 "fichier_sortie": fichier_nettoye_fallback,
             },
@@ -263,7 +299,9 @@ def section1_charger_et_preparer_donnees(
 # =============================================================================
 # SECTION 2 - ANALYSE EXPLORATOIRE DES DONNÉES (AED / IQR)
 # =============================================================================
-def section2_analyse_exploratoire(df: pd.DataFrame, afficher_graphiques: bool = True) -> dict:
+def section2_analyse_exploratoire(
+    df: pd.DataFrame, afficher_graphiques: bool = True
+) -> dict:
     """Calcule les statistiques descriptives et les bornes IQR par variable."""
     variables = [
         ("Temperature_Unifiee", "Température Unifiée (°C)"),
@@ -375,8 +413,12 @@ def section3_preparer_train_test(
 
     scaler = StandardScaler()
     colonnes_z = [col + "_ZScore" for col in colonnes_features]
-    X_train = pd.DataFrame(scaler.fit_transform(X_train_raw), columns=colonnes_z, index=X_train_raw.index)
-    X_test = pd.DataFrame(scaler.transform(X_test_raw), columns=colonnes_z, index=X_test_raw.index)
+    X_train = pd.DataFrame(
+        scaler.fit_transform(X_train_raw), columns=colonnes_z, index=X_train_raw.index
+    )
+    X_test = pd.DataFrame(
+        scaler.transform(X_test_raw), columns=colonnes_z, index=X_test_raw.index
+    )
 
     pt = PowerTransformer(method="yeo-johnson", standardize=False)
     y_train = pt.fit_transform(y_train_raw).ravel()
@@ -391,7 +433,11 @@ def section3_preparer_train_test(
     print(matrix_train.corr())
 
     if afficher_graphiques:
-        sts.probplot(y_train_raw[colonne_cible], dist=sts.norm, plot=plt.figure(figsize=(8, 6)).add_subplot(111))
+        sts.probplot(
+            y_train_raw[colonne_cible],
+            dist=sts.norm,
+            plot=plt.figure(figsize=(8, 6)).add_subplot(111),
+        )
         plt.title("QQ-Plot de la variable cible (Train - Énergie Brute)")
         plt.show()
 
@@ -424,7 +470,14 @@ class SaveResult:
     def __init__(self):
         self.scores = {}
 
-    def save_score(self, algo: str, r2_train: float, r2_test: float, rmse_test: float, mae_test: float):
+    def save_score(
+        self,
+        algo: str,
+        r2_train: float,
+        r2_test: float,
+        rmse_test: float,
+        mae_test: float,
+    ):
         self.scores[algo] = {
             "r2_train": round(r2_train, 4),
             "r2_test": round(r2_test, 4),
@@ -438,7 +491,9 @@ class SaveResult:
         print("\n" + "=" * 95)
         print("SYNTHÈSE DE L'EXPÉRIMENTATION")
         print("=" * 95)
-        print(f"{'Algorithme':<32}{'R² Train':<12}{'R² Test':<12}{'RMSE Test':<12}{'MAE Test':<12}{'Diagnostic'}")
+        print(
+            f"{'Algorithme':<32}{'R² Train':<12}{'R² Test':<12}{'RMSE Test':<12}{'MAE Test':<12}{'Diagnostic'}"
+        )
         print("-" * 95)
 
         best_algo = ""
@@ -465,7 +520,9 @@ class SaveResult:
         print("=" * 95)
 
 
-def section4_entrainer_modeles_comparatifs(donnees_prep: dict, random_state: int = 42) -> dict:
+def section4_entrainer_modeles_comparatifs(
+    donnees_prep: dict, random_state: int = 42
+) -> dict:
     """Entraîne et compare Régression Linéaire, Arbre, Forêt Aléatoire et Gradient Boosting."""
     X_train = donnees_prep["X_train"]
     X_test = donnees_prep["X_test"]
@@ -492,7 +549,13 @@ def section4_entrainer_modeles_comparatifs(donnees_prep: dict, random_state: int
 
     # Validation statistique OLS sur Train
     X_ols = sm.add_constant(
-        X_train[["Temperature_Unifiee_ZScore", "Vitesse_Unifiee_ZScore", "Acceleration_Unifiee_ZScore"]]
+        X_train[
+            [
+                "Temperature_Unifiee_ZScore",
+                "Vitesse_Unifiee_ZScore",
+                "Acceleration_Unifiee_ZScore",
+            ]
+        ]
     )
     ols_model = sm.OLS(y_train, X_ols).fit()
     print("\n--- Résumé Statistique OLS (Train) ---")
@@ -514,7 +577,9 @@ def section4_entrainer_modeles_comparatifs(donnees_prep: dict, random_state: int
     modeles["decision_tree"] = dt_model
 
     # 3. Forêt Aléatoire
-    rf_model = RandomForestRegressor(n_estimators=100, random_state=random_state, n_jobs=-1)
+    rf_model = RandomForestRegressor(
+        n_estimators=100, random_state=random_state, n_jobs=-1
+    )
     rf_model.fit(X_train, y_train)
     y_pred_rf = rf_model.predict(X_test)
     rmse_rf = float(np.sqrt(mean_squared_error(y_test, y_pred_rf)))
@@ -529,7 +594,9 @@ def section4_entrainer_modeles_comparatifs(donnees_prep: dict, random_state: int
     modeles["random_forest"] = rf_model
 
     # 4. Gradient Boosting (Initial)
-    gbr_model = GradientBoostingRegressor(n_estimators=100, learning_rate=0.1, random_state=random_state)
+    gbr_model = GradientBoostingRegressor(
+        n_estimators=100, learning_rate=0.1, random_state=random_state
+    )
     gbr_model.fit(X_train, y_train)
     y_pred_gbr = gbr_model.predict(X_test)
     rmse_gbr = float(np.sqrt(mean_squared_error(y_test, y_pred_gbr)))
@@ -603,13 +670,17 @@ def evaluer_erreurs_et_limites(
 
     df_diag = pd.DataFrame(
         {
-            "temperature_z": donnees_prep["X_test"]["Temperature_Unifiee_ZScore"].to_numpy(),
+            "temperature_z": donnees_prep["X_test"][
+                "Temperature_Unifiee_ZScore"
+            ].to_numpy(),
             "erreur_abs_kwh": erreurs_abs,
         }
     )
 
     if "scaler" in donnees_prep and hasattr(donnees_prep["scaler"], "mean_"):
-        idx_temp = list(donnees_prep["X_test"].columns).index("Temperature_Unifiee_ZScore")
+        idx_temp = list(donnees_prep["X_test"].columns).index(
+            "Temperature_Unifiee_ZScore"
+        )
         temp_brut_test = (
             df_diag["temperature_z"] * np.sqrt(donnees_prep["scaler"].var_[idx_temp])
             + donnees_prep["scaler"].mean_[idx_temp]
@@ -622,7 +693,10 @@ def evaluer_erreurs_et_limites(
         )
         mae_par_tranche = {
             str(k): float(v)
-            for k, v in df_diag.groupby(tranches, observed=False)["erreur_abs_kwh"].mean().dropna().items()
+            for k, v in df_diag.groupby(tranches, observed=False)["erreur_abs_kwh"]
+            .mean()
+            .dropna()
+            .items()
         }
     else:
         mae_par_tranche = {}
@@ -651,7 +725,9 @@ def evaluer_erreurs_et_limites(
     return rapport_evaluation
 
 
-def section5_optimiser_modele(donnees_prep: dict, resultats_comparatifs: dict, random_state: int = 42) -> dict:
+def section5_optimiser_modele(
+    donnees_prep: dict, resultats_comparatifs: dict, random_state: int = 42
+) -> dict:
     """Optimise GradientBoostingRegressor via GridSearchCV et évalue en kWh réels."""
     X_train = donnees_prep["X_train"]
     X_test = donnees_prep["X_test"]
@@ -757,7 +833,13 @@ def section6_visualiser_resultats(
     bars = plt.bar(models, rmse_values, color=colors)
     for bar in bars:
         yval = bar.get_height()
-        plt.text(bar.get_x() + bar.get_width() / 2, yval + 0.005, f"{yval:.4f}", ha="center", va="bottom")
+        plt.text(
+            bar.get_x() + bar.get_width() / 2,
+            yval + 0.005,
+            f"{yval:.4f}",
+            ha="center",
+            va="bottom",
+        )
     plt.title("Comparaison de la Racine Carrée de l'Erreur Quadratique Moyenne (RMSE)")
     plt.ylabel("RMSE (Plus faible est mieux)")
     plt.ylim(0, max(rmse_values) * 1.15)
@@ -771,10 +853,17 @@ def section6_visualiser_resultats(
     ).sort_values(ascending=True)
 
     plt.figure(figsize=(10, 6))
-    bars = plt.barh(feature_importances.index, feature_importances.values, color="#8B0000")
+    bars = plt.barh(
+        feature_importances.index, feature_importances.values, color="#8B0000"
+    )
     for bar in bars:
         width = bar.get_width()
-        plt.text(width + 0.005, bar.get_y() + bar.get_height() / 2, f"{width * 100:.1f}%", va="center")
+        plt.text(
+            width + 0.005,
+            bar.get_y() + bar.get_height() / 2,
+            f"{width * 100:.1f}%",
+            va="center",
+        )
     plt.title("Importance des Variables du Modèle Optimal (Gradient Boosting)")
     plt.xlabel("Proportion d'Importance (Somme = 1.0)")
     plt.xlim(0, 1.08)
@@ -859,11 +948,19 @@ def section7_enregistrer_mlflow_et_artefacts(
             mlflow.log_param(cle, valeur)
 
         # Métriques sur l'espace Yeo-Johnson
-        r2_train = float(r2_score(donnees_prep["y_train"], best_model.predict(donnees_prep["X_train"])))
+        r2_train = float(
+            r2_score(
+                donnees_prep["y_train"], best_model.predict(donnees_prep["X_train"])
+            )
+        )
         mlflow.log_metric("r2_train", r2_train)
         mlflow.log_metric("r2_test", float(resultats_optimisation["r2_final"]))
-        mlflow.log_metric("rmse_test_yeo_johnson", float(resultats_optimisation["rmse_final"]))
-        mlflow.log_metric("mae_test_yeo_johnson", float(resultats_optimisation["mae_final"]))
+        mlflow.log_metric(
+            "rmse_test_yeo_johnson", float(resultats_optimisation["rmse_final"])
+        )
+        mlflow.log_metric(
+            "mae_test_yeo_johnson", float(resultats_optimisation["mae_final"])
+        )
 
         # Métriques métier sur l'échelle réelle (kWh) et résidus
         mlflow.log_metric("rmse_test_kwh", float(resultats_optimisation["rmse_kwh"]))
@@ -922,7 +1019,9 @@ def section7_enregistrer_mlflow_et_artefacts(
         version_modele,
         os.path.abspath(dossier_artefacts),
     )
-    print(f"\nRun MLflow enregistré avec succès | run_id : {run_id} | version : {version_modele}")
+    print(
+        f"\nRun MLflow enregistré avec succès | run_id : {run_id} | version : {version_modele}"
+    )
     print(f"Artefacts sauvegardés dans : {os.path.abspath(dossier_artefacts)}")
 
     return {

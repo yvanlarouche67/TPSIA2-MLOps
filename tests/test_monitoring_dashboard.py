@@ -9,7 +9,10 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import api_ev
-from dashboard_monitoring_ev import construire_synthese_monitoring, generer_dashboard_html
+from dashboard_monitoring_ev import (
+    construire_synthese_monitoring,
+    generer_dashboard_html,
+)
 
 
 def test_endpoint_metrics_prometheus():
@@ -30,7 +33,8 @@ def test_construction_et_generation_dashboard_html(tmp_path: Path):
     html_out = tmp_path / "dashboard.html"
 
     pred_file.write_text(
-        json.dumps({"version_modele": "best_gbr_v1", "consommation_predite_kwh": 12.5}) + "\n",
+        json.dumps({"version_modele": "best_gbr_v1", "consommation_predite_kwh": 12.5})
+        + "\n",
         encoding="utf-8",
     )
     drift_file.write_text(
@@ -55,7 +59,12 @@ def test_construction_et_generation_dashboard_html(tmp_path: Path):
         encoding="utf-8",
     )
     eval_file.write_text(
-        json.dumps({"version_modele": "best_gbr_v1", "metriques_kwh": {"rmse_kwh": 1.25, "mae_kwh": 0.9}}),
+        json.dumps(
+            {
+                "version_modele": "best_gbr_v1",
+                "metriques_kwh": {"rmse_kwh": 1.25, "mae_kwh": 0.9},
+            }
+        ),
         encoding="utf-8",
     )
 

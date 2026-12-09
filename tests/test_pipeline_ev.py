@@ -144,7 +144,9 @@ def test_section3_sans_fuite_de_donnees_et_standardisation():
     assert np.allclose(X_train.std(ddof=0).values, 1.0, atol=1e-6)
 
 
-def test_sections4_et_5_entrainement_optimisation_justification_et_diagnostic(monkeypatch):
+def test_sections4_et_5_entrainement_optimisation_justification_et_diagnostic(
+    monkeypatch,
+):
     """Vérifie la comparaison, GridSearchCV, la justification et l'analyse des résidus."""
     df = _jeu_donnees_synthetique(n=90)
     prep = section3_preparer_train_test(
@@ -323,7 +325,9 @@ def test_lire_csv_avec_retry_echoue_apres_max_tentatives(tmp_path, monkeypatch):
     monkeypatch.setattr(pev.time, "sleep", lambda _sec: None)
 
     with pytest.raises(RuntimeError, match="après 2 tentatives"):
-        pev._lire_csv_avec_retry(str(fichier_inexistant), max_tentatives=2, delai_sec=0.0)
+        pev._lire_csv_avec_retry(
+            str(fichier_inexistant), max_tentatives=2, delai_sec=0.0
+        )
 
 
 def test_section1_genere_manifeste_tracabilite_sources_brutes(tmp_path):

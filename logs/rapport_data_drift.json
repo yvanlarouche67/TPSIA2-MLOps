@@ -1,46 +1,67 @@
 {
-  "timestamp_utc": "2026-12-09T06:02:39.290553+00:00",
+  "timestamp_utc": "2026-12-09T22:19:05.738476+00:00",
   "statut_global": "eleve",
+  "alerte_declenchee": true,
+  "seuil_psi_alerte": 0.25,
+  "variables_en_alerte": [
+    "vitesse_kmh",
+    "acceleration_ms2",
+    "temperature_c"
+  ],
   "nb_variables_evaluees": 3,
+  "note_interpretation": "Le Data Drift mesure un changement de distribution des entrées ; il ne prouve pas à lui seul un Concept Drift (changement de la relation features -> cible) ni un Model Performance Drift (baisse effective des métriques sur données étiquetées).",
+  "mesures_correctives": [
+    "Vérifier l'intégrité des capteurs et des entrées API (vitesse, accélération, température) ainsi que la saisonnalité (ex. hiver froid).",
+    "Vérifier si la dérive des entrées s'accompagne d'une baisse des métriques réelles (RMSE/MAE en kWh) ou d'un changement de relation physique (Concept Drift / Model Performance Drift) avant de conclure à une dégradation du modèle.",
+    "Collecter des données récentes étiquetées, réentraîner et comparer le nouveau modèle dans MLflow, puis promouvoir ou effectuer un rollback contrôlé de version si nécessaire."
+  ],
   "variables": {
     "vitesse_kmh": {
       "colonne_reference": "Vitesse_Unifiee",
       "n_reference": 15000,
-      "n_courant": 1,
+      "n_courant": 200,
       "moyenne_reference": 59.3037,
-      "moyenne_courante": 90.0,
+      "moyenne_courante": 84.7135,
       "ecart_type_reference": 34.5151,
-      "ecart_type_courant": 0.0,
-      "psi": 12.4339,
-      "ks_statistique": 0.7579,
-      "ks_p_value": 0.484267,
+      "ecart_type_courant": 35.4249,
+      "psi": 1.5468,
+      "ks_statistique": 0.2519,
+      "ks_p_value": 0.0,
       "statut_drift": "eleve"
     },
     "acceleration_ms2": {
       "colonne_reference": "Acceleration_Unifiee",
       "n_reference": 15000,
-      "n_courant": 1,
+      "n_courant": 200,
       "moyenne_reference": 0.0115,
-      "moyenne_courante": 0.1,
+      "moyenne_courante": 0.8279,
       "ecart_type_reference": 1.732,
-      "ecart_type_courant": 0.0,
-      "psi": 12.4339,
-      "ks_statistique": 0.5169,
-      "ks_p_value": 0.966267,
+      "ecart_type_courant": 1.6909,
+      "psi": 0.3056,
+      "ks_statistique": 0.1867,
+      "ks_p_value": 2e-06,
       "statut_drift": "eleve"
     },
     "temperature_c": {
       "colonne_reference": "Temperature_Unifiee",
       "n_reference": 15000,
-      "n_courant": 1,
+      "n_courant": 200,
       "moyenne_reference": 10.584,
-      "moyenne_courante": -10.0,
+      "moyenne_courante": -8.9289,
       "ecart_type_reference": 11.0804,
-      "ecart_type_courant": 0.0,
-      "psi": 15.1452,
-      "ks_statistique": 1.0,
+      "ecart_type_courant": 11.7542,
+      "psi": 6.7036,
+      "ks_statistique": 0.7217,
       "ks_p_value": 0.0,
       "statut_drift": "eleve"
     }
+  },
+  "mode": "simulation_controlee",
+  "parametres_simulation": {
+    "n_echantillons": 200,
+    "delta_vitesse_kmh": 25.0,
+    "delta_acceleration_ms2": 0.8,
+    "delta_temperature_c": -18.0,
+    "random_state": 42
   }
 }
