@@ -1,21 +1,20 @@
-# -*- coding: utf-8 -*-
 """
 API FastAPI pour la prédiction de consommation énergétique d'un véhicule électrique (kWh).
 """
 
+from contextlib import asynccontextmanager
 import logging
 import math
 import os
 import time
-import uuid
-from contextlib import asynccontextmanager
 from typing import Any
+import uuid
 
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,
@@ -194,11 +193,11 @@ def calculer_prediction_kwh(
         ],
         columns=COLONNES_BRUTES,
     )
-    X_scaled = pd.DataFrame(
+    x_scaled = pd.DataFrame(
         artefacts["scaler"].transform(df_brut),
         columns=COLONNES_ZSCORE,
     )
-    y_pred_trans = artefacts["modele"].predict(X_scaled)
+    y_pred_trans = artefacts["modele"].predict(x_scaled)
     df_pred_trans = pd.DataFrame(
         np.asarray(y_pred_trans).reshape(-1, 1),
         columns=["Energy_Consumption_Unifiee"],
@@ -310,13 +309,16 @@ def predict(requete: RequetePrediction, request: Request):
     dossier = getattr(request.app.state, "artefacts_dir", DOSSIER_ARTEFACTS)
     artefacts = getattr(request.app.state, "artefacts", None)
 
-    if not _artefacts_valides(artefacts):
-        if artefacts is None and not hasattr(request.app.state, "_artefacts_override"):
-            try:
-                artefacts = charger_artefacts(dossier)
-                request.app.state.artefacts = artefacts
-            except FileNotFoundError:
-                artefacts = None
+    if (
+        not _artefacts_valides(artefacts)
+        and artefacts is None
+        and not hasattr(request.app.state, "_artefacts_override")
+    ):
+        try:
+            artefacts = charger_artefacts(dossier)
+            request.app.state.artefacts = artefacts
+        except FileNotFoundError:
+            artefacts = None
 
     if not _artefacts_valides(artefacts):
         raise HTTPException(
@@ -328,10 +330,8 @@ def predict(requete: RequetePrediction, request: Request):
         consommation = calculer_prediction_kwh(artefacts, requete)
     except HTTPException:
         raise
-    except Exception as exc:
-        logger.exception(
-            "Erreur lors de l'inférence (request_id=%s) : %s", request_id, exc
-        )
+    except Exception:
+        logger.exception("Erreur lors de l'inférence (request_id=%s)", request_id)
         return JSONResponse(
             status_code=500,
             content={
@@ -356,7 +356,7 @@ def predict(requete: RequetePrediction, request: Request):
                 version_modele=VERSION_MODELE,
                 request_id=request_id,
             )
-        except Exception as exc:
+        except OSError as exc:
             logger.warning(
                 "Journalisation ignorée (request_id=%s) : %s", request_id, exc
             )
