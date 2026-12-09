@@ -11,6 +11,7 @@ env:
   PYTHON_VERSION: "3.12"
   LOG_LEVEL: "INFO"
   MLFLOW_TRACKING_URI: "sqlite:///mlflow_ci.db"
+  PYTHONPATH: "."
 
 jobs:
   tests:
@@ -36,7 +37,7 @@ jobs:
           pip install pytest
 
       - name: Exécuter la suite de tests pytest
-        run: pytest -v
+        run: python -m pytest -v
 
   docker-build:
     name: Validation build Docker
@@ -55,4 +56,3 @@ jobs:
           else
             echo "Aucun Dockerfile trouvé à la racine, étape ignorée."
           fi
-
