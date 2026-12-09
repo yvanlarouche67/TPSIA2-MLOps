@@ -2,24 +2,17 @@
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app \
-    ARTIFACTS_DIR=/app/artifacts \
-    MODEL_VERSION=gbr-v1 \
-    LOG_LEVEL=INFO
+    LOG_LEVEL=INFO \
+    ARTIFACTS_DIR=/app/artifacts
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
-COPY api_ev.py pipeline_ev_sections.py registre_mlflow_ev.py ./
-COPY tests ./tests
-COPY artifacts ./artifacts
+COPY api_ev.py pipeline_ev_sections.py ./
+COPY artifacts/ ./artifacts/
 
 EXPOSE 8000
 

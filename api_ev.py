@@ -1,59 +1,60 @@
 # -*- coding: utf-8 -*-
 """
-API d'inférence FastAPI pour prédire la consommation d'énergie
-d'un véhicule électrique (en kWh).
+API FastAPI pour la prédiction de consommation énergétique d'un véhicule électrique (kWh).
 """
 
-from contextlib import asynccontextmanager
 import logging
 import math
 import os
+import time
 import uuid
+from contextlib import asynccontextmanager
+from typing import Any
+
 import joblib
-from fastapi import FastAPI, HTTPException, Request
 import numpy as np
 import pandas as pd
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+logging.basicConfig(
+    level=getattr(logging, LOG_LEVEL, logging.INFO),
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("api_ev")
 
 DOSSIER_ARTEFACTS = os.getenv("ARTIFACTS_DIR", "artifacts")
-VERSION_MODELE = os.getenv("MODEL_VERSION", "gbr-v1")
+VERSION_MODELE = os.getenv("MODEL_VERSION", "best_gbr_v1")
+
+# Bornes physiques : vitesse [0.0, 260.0[, accélération [-15.0, 15.0], température [-50.0, 60.0]
+VITESSE_MIN = 0.0
+VITESSE_MAX_EXCL = 260.0
+ACCEL_MIN = -15.0
+ACCEL_MAX = 15.0
+TEMP_MIN = -50.0
+TEMP_MAX = 60.0
 
 COLONNES_BRUTES = [
     "Vitesse_Unifiee",
     "Acceleration_Unifiee",
     "Temperature_Unifiee",
 ]
-COLONNES_Z = [f"{col}_ZScore" for col in COLONNES_BRUTES]
-
-logging.basicConfig(
-    level=os.getenv("LOG_LEVEL", "INFO").upper(),
-    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-)
-logger = logging.getLogger("api_ev")
+COLONNES_ZSCORE = [f"{col}_ZScore" for col in COLONNES_BRUTES]
+CLES_ARTEFACTS_REQUISES = ("modele", "scaler", "power_transformer")
 
 
-class RequetePredictionEV(BaseModel):
-    """Schéma d'entrée validé pour une requête de prédiction en kWh."""
+class RequetePrediction(BaseModel):
+    """Schéma d'entrée pour une requête de prédiction de consommation."""
 
-    vitesse_kmh: float
-    acceleration_ms2: float
-    temperature_c: float
-
-    model_config = {
-        "json_schema_extra": {
-            "examples": [
-                {
-                    "vitesse_kmh": 80.0,
-                    "acceleration_ms2": 0.2,
-                    "temperature_c": -5.0,
-                }
-            ]
-        }
-    }
+    vitesse_kmh: float = Field(..., description="Vitesse du véhicule en km/h")
+    acceleration_ms2: float = Field(..., description="Accélération en m/s²")
+    temperature_c: float = Field(..., description="Température ambiante en °C")
 
 
-class ReponsePredictionEV(BaseModel):
-    """Schéma de réponse retourné par le point de terminaison /predict."""
+class ReponsePrediction(BaseModel):
+    """Schéma de réponse retourné par l'endpoint /predict."""
 
     consommation_predite_kwh: float
     vitesse_kmh: float
@@ -63,169 +64,172 @@ class ReponsePredictionEV(BaseModel):
     request_id: str
 
 
+def charger_artefacts(dossier_artefacts: str = DOSSIER_ARTEFACTS) -> dict[str, Any]:
+    """Charge le modèle, le scaler et le transformateur de cible depuis le disque."""
+    chemins = {
+        "modele": os.path.join(dossier_artefacts, "best_gbr_model.joblib"),
+        "scaler": os.path.join(dossier_artefacts, "scaler.joblib"),
+        "power_transformer": os.path.join(dossier_artefacts, "power_transformer.joblib"),
+    }
+    fichiers_manquants = [nom for nom, chemin in chemins.items() if not os.path.exists(chemin)]
+    if fichiers_manquants:
+        raise FileNotFoundError(
+            f"Artefacts manquants dans '{dossier_artefacts}' : {', '.join(fichiers_manquants)}"
+        )
+
+    return {
+        "modele": joblib.load(chemins["modele"]),
+        "scaler": joblib.load(chemins["scaler"]),
+        "power_transformer": joblib.load(chemins["power_transformer"]),
+    }
+
+
+def _artefacts_valides(artefacts: Any) -> bool:
+    """Vérifie que le dictionnaire d'artefacts est non vide et complet."""
+    if not isinstance(artefacts, dict) or not artefacts:
+        return False
+    return all(cle in artefacts and artefacts[cle] is not None for cle in CLES_ARTEFACTS_REQUISES)
+
+
 def valider_regles_physiques(
     vitesse_kmh: float,
     acceleration_ms2: float,
     temperature_c: float,
-    request_id: str = "n/a",
+    request_id: str | None = None,
 ) -> None:
-    """Valide les contraintes physiques réalistes d'un VE (HTTP 400 si violées)."""
-    valeurs = {
-        "vitesse_kmh": vitesse_kmh,
-        "acceleration_ms2": acceleration_ms2,
-        "temperature_c": temperature_c,
-    }
-    for nom, val in valeurs.items():
+    """Valide que les grandeurs physiques sont finies et respectent les bornes."""
+    prefixe = f"[request_id={request_id}] " if request_id else ""
+
+    for nom, val in (
+        ("vitesse_kmh", vitesse_kmh),
+        ("acceleration_ms2", acceleration_ms2),
+        ("temperature_c", temperature_c),
+    ):
         if not math.isfinite(val):
-            logger.warning(
-                "evenement=rejet_validation request_id=%s champ=%s raison=non_fini",
-                request_id,
-                nom,
-            )
             raise HTTPException(
                 status_code=400,
-                detail=f"Règle physique violée : {nom} doit être un nombre fini.",
+                detail=f"{prefixe}La valeur de '{nom}' ({val}) doit être un nombre fini.",
             )
 
-    if not (0.0 <= vitesse_kmh <= 250.0):
-        logger.warning(
-            "evenement=rejet_validation request_id=%s champ=vitesse_kmh valeur=%s",
-            request_id,
-            vitesse_kmh,
-        )
+    if vitesse_kmh < VITESSE_MIN or vitesse_kmh >= VITESSE_MAX_EXCL:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Règle physique violée : vitesse_kmh ({vitesse_kmh}) "
-                "doit être comprise entre 0.0 et 250.0 km/h."
+                f"{prefixe}Règle physique violée pour 'vitesse_kmh' ({vitesse_kmh}) : "
+                f"attendu dans [{VITESSE_MIN}, {VITESSE_MAX_EXCL}[."
             ),
         )
 
-    if not (-15.0 <= acceleration_ms2 <= 15.0):
-        logger.warning(
-            "evenement=rejet_validation request_id=%s champ=acceleration_ms2 valeur=%s",
-            request_id,
-            acceleration_ms2,
-        )
+    if acceleration_ms2 < ACCEL_MIN or acceleration_ms2 > ACCEL_MAX:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Règle physique violée : acceleration_ms2 ({acceleration_ms2}) "
-                "doit être comprise entre -15.0 et 15.0 m/s²."
+                f"{prefixe}Règle physique violée pour 'acceleration_ms2' ({acceleration_ms2}) : "
+                f"attendu dans [{ACCEL_MIN}, {ACCEL_MAX}]."
             ),
         )
 
-    if not (-50.0 <= temperature_c <= 60.0):
-        logger.warning(
-            "evenement=rejet_validation request_id=%s champ=temperature_c valeur=%s",
-            request_id,
-            temperature_c,
-        )
+    if temperature_c < TEMP_MIN or temperature_c > TEMP_MAX:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Règle physique violée : temperature_c ({temperature_c}) "
-                "doit être comprise entre -50.0 et 60.0 °C."
+                f"{prefixe}Règle physique violée pour 'temperature_c' ({temperature_c}) : "
+                f"attendu dans [{TEMP_MIN}, {TEMP_MAX}]."
             ),
         )
 
 
-def charger_artefacts(dossier: str = DOSSIER_ARTEFACTS) -> dict:
-    """Charge le modèle et les transformateurs depuis le disque."""
-    chemin_modele = os.path.join(dossier, "best_gbr_model.joblib")
-    chemin_scaler = os.path.join(dossier, "scaler.joblib")
-    chemin_pt = os.path.join(dossier, "power_transformer.joblib")
-
-    for chemin in (chemin_modele, chemin_scaler, chemin_pt):
-        if not os.path.exists(chemin):
-            raise FileNotFoundError(f"Artefact introuvable : {chemin}")
-
-    return {
-        "model": joblib.load(chemin_modele),
-        "scaler": joblib.load(chemin_scaler),
-        "pt": joblib.load(chemin_pt),
-    }
-
-
-def calculer_prediction_kwh(artefacts: dict, requete: RequetePredictionEV) -> float:
-    """Exécute la prédiction en kWh à partir des artefacts chargés en mémoire."""
-    df_entree_brut = pd.DataFrame(
-        [[requete.vitesse_kmh, requete.acceleration_ms2, requete.temperature_c]],
+def calculer_prediction_kwh(artefacts: dict[str, Any], requete: RequetePrediction) -> float:
+    """Calcule la prédiction de consommation en kWh à partir des artefacts et de la requête."""
+    df_brut = pd.DataFrame(
+        [
+            {
+                "Vitesse_Unifiee": requete.vitesse_kmh,
+                "Acceleration_Unifiee": requete.acceleration_ms2,
+                "Temperature_Unifiee": requete.temperature_c,
+            }
+        ],
         columns=COLONNES_BRUTES,
     )
-    X_scaled_df = pd.DataFrame(
-        artefacts["scaler"].transform(df_entree_brut),
-        columns=COLONNES_Z,
+    X_scaled = pd.DataFrame(
+        artefacts["scaler"].transform(df_brut),
+        columns=COLONNES_ZSCORE,
     )
-    y_pred_yeo = artefacts["model"].predict(X_scaled_df).reshape(-1, 1)
-    y_pred_yeo_df = pd.DataFrame(y_pred_yeo, columns=["Energy_Consumption_Unifiee"])
-    y_pred_kwh = float(artefacts["pt"].inverse_transform(y_pred_yeo_df)[0, 0])
+    y_pred_trans = artefacts["modele"].predict(X_scaled)
+    y_pred_kwh = artefacts["power_transformer"].inverse_transform(
+        np.asarray(y_pred_trans).reshape(-1, 1)
+    ).ravel()[0]
 
-    if not np.isfinite(y_pred_kwh):
-        raise ValueError("La prédiction générée n'est pas un nombre fini.")
-
-    return y_pred_kwh
-
-
-def _obtenir_request_id(request: Request | None) -> str:
-    if request is not None:
-        entete = request.headers.get("X-Request-ID")
-        if entete:
-            return entete.strip()[:64]
-    return uuid.uuid4().hex[:12]
+    resultat = float(y_pred_kwh)
+    if not math.isfinite(resultat):
+        raise ValueError("La prédiction produite n'est pas un nombre fini.")
+    return resultat
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Charge les artefacts au démarrage de l'API et libère les ressources à l'arrêt."""
-    logger.info(
-        "evenement=demarrage_api version_modele=%s dossier_artefacts=%s",
-        VERSION_MODELE,
-        DOSSIER_ARTEFACTS,
-    )
+    """Charge les artefacts au démarrage de l'application si disponibles."""
+    app.state.artefacts_dir = DOSSIER_ARTEFACTS
     try:
-        app.state.artefacts = charger_artefacts(DOSSIER_ARTEFACTS)
-    except Exception as exc:
-        app.state.artefacts = {}
-        logger.error("evenement=erreur_chargement_artefacts erreur=%s", exc)
+        app.state.artefacts = charger_artefacts(app.state.artefacts_dir)
+        logger.info("Artefacts chargés depuis '%s'.", app.state.artefacts_dir)
+    except FileNotFoundError as exc:
+        app.state.artefacts = None
+        logger.warning("Démarrage sans artefacts préchargés : %s", exc)
     yield
-    if hasattr(app.state, "artefacts"):
-        app.state.artefacts.clear()
-    logger.info("evenement=arret_api version_modele=%s", VERSION_MODELE)
 
 
 app = FastAPI(
-    title="API Consommation Énergie VE",
-    description="Service d'inférence MLOps prédisant la consommation d'un véhicule électrique en kWh.",
-    version="1.1.0",
+    title="API Prédiction Consommation VE",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
 
+@app.middleware("http")
+async def ajouter_request_id(request: Request, call_next):
+    """Ajoute un identifiant unique à chaque requête et journalise la latence."""
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    request.state.request_id = request_id
+    debut = time.perf_counter()
+
+    response = await call_next(request)
+    duree_ms = (time.perf_counter() - debut) * 1000.0
+    response.headers["X-Request-ID"] = request_id
+    logger.info(
+        "request_id=%s method=%s path=%s status=%s duration_ms=%.2f",
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        duree_ms,
+    )
+    return response
+
+
 @app.get("/health")
-def verifier_sante():
-    """Vérifie que le service et les artefacts requis sont disponibles."""
-    artefacts = getattr(app.state, "artefacts", {})
-    est_pret = all(k in artefacts for k in ("model", "scaler", "pt"))
+def health(request: Request) -> dict[str, Any]:
+    """Vérifie l'état du service et la disponibilité des artefacts."""
+    dossier = getattr(request.app.state, "artefacts_dir", DOSSIER_ARTEFACTS)
+    artefacts = getattr(request.app.state, "artefacts", None)
+    if not _artefacts_valides(artefacts):
+        try:
+            artefacts = charger_artefacts(dossier)
+            request.app.state.artefacts = artefacts
+        except FileNotFoundError:
+            artefacts = None
+
     return {
-        "status": "ok" if est_pret else "degraded",
-        "artefacts_charges": est_pret,
+        "status": "ok",
+        "artefacts_charges": _artefacts_valides(artefacts),
         "version_modele": VERSION_MODELE,
-        "dossier_artefacts": DOSSIER_ARTEFACTS,
     }
 
 
-@app.post("/predict", response_model=ReponsePredictionEV)
-def predire(requete: RequetePredictionEV, request: Request):
-    """Calcule la consommation énergétique prédite en kWh pour un état donné du véhicule."""
-    request_id = _obtenir_request_id(request)
-    artefacts = getattr(app.state, "artefacts", {})
-    if not all(k in artefacts for k in ("model", "scaler", "pt")):
-        logger.error("evenement=service_indisponible request_id=%s", request_id)
-        raise HTTPException(
-            status_code=503, detail="Les artefacts du modèle ne sont pas chargés."
-        )
-
+@app.post("/predict", response_model=ReponsePrediction)
+def predict(requete: RequetePrediction, request: Request):
+    """Prédit la consommation énergétique en kWh pour un état de conduite donné."""
+    request_id = getattr(request.state, "request_id", str(uuid.uuid4()))
     valider_regles_physiques(
         requete.vitesse_kmh,
         requete.acceleration_ms2,
@@ -233,27 +237,37 @@ def predire(requete: RequetePredictionEV, request: Request):
         request_id=request_id,
     )
 
-    try:
-        kwh = calculer_prediction_kwh(artefacts, requete)
-    except Exception as exc:
-        logger.exception(
-            "evenement=erreur_inference request_id=%s erreur=%s",
-            request_id,
-            exc,
-        )
+    dossier = getattr(request.app.state, "artefacts_dir", DOSSIER_ARTEFACTS)
+    artefacts = getattr(request.app.state, "artefacts", None)
+
+    if not _artefacts_valides(artefacts):
+        if artefacts is None and not hasattr(request.app.state, "_artefacts_override"):
+            try:
+                artefacts = charger_artefacts(dossier)
+                request.app.state.artefacts = artefacts
+            except FileNotFoundError:
+                artefacts = None
+
+    if not _artefacts_valides(artefacts):
         raise HTTPException(
-            status_code=500, detail=f"Erreur lors de l'inférence : {exc}"
-        ) from exc
+            status_code=503,
+            detail="Service indisponible : artefacts du modèle absents ou incomplets.",
+        )
 
-    logger.info(
-        "evenement=prediction_ok request_id=%s version_modele=%s kwh=%.4f",
-        request_id,
-        VERSION_MODELE,
-        kwh,
-    )
+    try:
+        consommation = calculer_prediction_kwh(artefacts, requete)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Erreur lors de l'inférence (request_id=%s) : %s", request_id, exc)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Erreur interne lors de l'inférence.", "request_id": request_id},
+            headers={"X-Request-ID": request_id},
+        )
 
-    return ReponsePredictionEV(
-        consommation_predite_kwh=kwh,
+    return ReponsePrediction(
+        consommation_predite_kwh=consommation,
         vitesse_kmh=requete.vitesse_kmh,
         acceleration_ms2=requete.acceleration_ms2,
         temperature_c=requete.temperature_c,
