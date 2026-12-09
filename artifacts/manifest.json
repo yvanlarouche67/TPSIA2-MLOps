@@ -1,0 +1,26 @@
+{
+  "action": "enregistrer_et_promouvoir",
+  "horodatage_utc": "2026-12-09T02:29:38.023579+00:00",
+  "tracking_uri": "sqlite:///mlflow.db",
+  "run_id": "945c9ec3e082407d8b92c18a49e66920",
+  "nom_modele_registre": "consommation-energie-ve-gbr",
+  "version": "1",
+  "alias": "champion",
+  "model_uri": "runs:/945c9ec3e082407d8b92c18a49e66920/model",
+  "metriques": {
+    "r2_train": 0.8264989022174086,
+    "r2_test": 0.8160915114806049,
+    "rmse_test_yeo_johnson": 0.17285640375927203,
+    "mae_test_yeo_johnson": 0.13322155182008716,
+    "rmse_test_kwh": 0.9738843190403108,
+    "mae_test_kwh": 0.7201199927451013
+  },
+  "parametres": {
+    "algorithme": "GradientBoostingRegressor",
+    "test_size": "0.3",
+    "random_state": "42",
+    "learning_rate": "0.05",
+    "max_depth": "4",
+    "n_estimators": "200"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "horodatage_utc": "2026-12-09T04:55:11.876779+00:00",
+  "mode": "sources_brutes",
+  "sources": [
+    {
+      "fichier": "data/raw/EV_Energy_Consumption_Dataset.csv",
+      "lignes": 5000,
+      "colonnes": 19
+    },
+    {
+      "fichier": "data/raw/ADAS_EV_Dataset.csv",
+      "lignes": 10000,
+      "colonnes": 15
+    }
+  ],
+  "lignes_fusionnees": 15000,
+  "lignes_na_supprimees": 0,
+  "lignes_finales": 15000,
+  "fichier_sortie": "data/processed/Donnees_Finales_Nettoyees.csv"
+}

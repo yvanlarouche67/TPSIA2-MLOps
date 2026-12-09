@@ -1,0 +1,31 @@
+{
+  "horodatage_utc": "2026-12-09T02:51:42.190174+00:00",
+  "evidently_rapport_genere": false,
+  "rapport_html": null,
+  "drift_global_detecte": true,
+  "nb_lignes_reference": 15000,
+  "nb_lignes_courantes": 15000,
+  "colonnes": {
+    "Vitesse_Unifiee": {
+      "moyenne_reference": 59.3037,
+      "moyenne_courante": 81.255,
+      "ecart_en_ecart_type": 0.636,
+      "derive_detectee": true,
+      "note_evidently": "No module named 'evidently.metric_preset'"
+    },
+    "Acceleration_Unifiee": {
+      "moyenne_reference": 0.0115,
+      "moyenne_courante": 0.0206,
+      "ecart_en_ecart_type": 0.0053,
+      "derive_detectee": false,
+      "note_evidently": "No module named 'evidently.metric_preset'"
+    },
+    "Temperature_Unifiee": {
+      "moyenne_reference": 10.584,
+      "moyenne_courante": -1.4376,
+      "ecart_en_ecart_type": 1.085,
+      "derive_detectee": true,
+      "note_evidently": "No module named 'evidently.metric_preset'"
+    }
+  }
+}

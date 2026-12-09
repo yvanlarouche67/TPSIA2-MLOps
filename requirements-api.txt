@@ -1,0 +1,10 @@
+numpy>=2.0.0
+pandas>=2.2.0
+scikit-learn==1.8.0
+joblib>=1.4.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+pydantic>=2.7.0
+scipy>=1.13.0
+prometheus-client>=0.21.0
+requests>=2.32.0
