@@ -1,10 +1,10 @@
-# -*- coding: utf-8 -*-
 """
 Tests d'API (FastAPI TestClient) pour le service de prédiction de consommation VE.
 """
 
 import math
 import os
+
 import pytest
 from fastapi.testclient import TestClient
 

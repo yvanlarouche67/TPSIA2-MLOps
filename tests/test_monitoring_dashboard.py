@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Tests pour l'endpoint /metrics et la génération du tableau de bord de monitoring.
 """

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Générateur de tableau de bord de monitoring (console + HTML) pour le pipeline VE.
 """
@@ -9,7 +8,7 @@ import html
 import json
 import os
 import platform
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +63,7 @@ def construire_synthese_monitoring(
     }
 
     stats_predictions: dict[str, Any] = {
-        "nb_predictions": int(len(df_preds)),
+        "nb_predictions": len(df_preds),
         "versions_modele": sorted(df_preds["version_modele"].dropna().unique().tolist())
         if not df_preds.empty and "version_modele" in df_preds.columns
         else [],
@@ -81,7 +80,7 @@ def construire_synthese_monitoring(
             stats_predictions["conso_max_kwh"] = round(float(np.max(conso)), 4)
 
     return {
-        "genere_le_utc": datetime.now(timezone.utc).isoformat(),
+        "genere_le_utc": datetime.now(UTC).isoformat(),
         "metriques_techniques": metriques_techniques,
         "predictions": stats_predictions,
         "evaluation_modele": rapport_eval.get("metriques_kwh", {}),

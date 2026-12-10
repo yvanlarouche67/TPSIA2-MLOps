@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Tests unitaires pour la journalisation des prédictions, la détection
 et la simulation contrôlée de data drift (monitoring_drift_ev.py).

@@ -2,19 +2,19 @@
 API FastAPI pour la prédiction de consommation énergétique d'un véhicule électrique (kWh).
 """
 
-from contextlib import asynccontextmanager
 import logging
 import math
 import os
 import time
-from typing import Any
 import uuid
+from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
 import joblib
 import numpy as np
 import pandas as pd
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     Counter,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Suivi des prédictions, simulation contrôlée et détection de data drift
 pour le pipeline consommation VE.
@@ -8,7 +7,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +44,7 @@ def journaliser_prediction(
     fichier.parent.mkdir(parents=True, exist_ok=True)
 
     enregistrement: dict[str, Any] = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "request_id": request_id,
         "version_modele": version_modele,
         "vitesse_kmh": float(vitesse_kmh),
@@ -213,7 +212,7 @@ def evaluer_data_drift(
         statut_global = "aucun"
 
     return {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "statut_global": statut_global,
         "alerte_declenchee": len(variables_en_alerte) > 0,
         "seuil_psi_alerte": float(seuil_psi_alerte),
@@ -347,7 +346,7 @@ def executer_monitoring_drift(
 
         if df_preds.empty or not mapping_actif:
             rapport = {
-                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                "timestamp_utc": datetime.now(UTC).isoformat(),
                 "mode": "journal_predictions",
                 "statut_global": "indisponible",
                 "alerte_declenchee": False,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Script d'appel par section permettant d'exécuter et de corriger unitairement
 chaque étape du pipeline, incluant la journalisation MLflow.
@@ -7,7 +6,9 @@ Auteur : Yvan Larouche
 """
 
 import argparse
+
 from pipeline_ev_sections import (
+    predire_consommation_kwh,
     section1_charger_et_preparer_donnees,
     section2_analyse_exploratoire,
     section3_preparer_train_test,
@@ -15,7 +16,6 @@ from pipeline_ev_sections import (
     section5_optimiser_modele,
     section6_visualiser_resultats,
     section7_enregistrer_mlflow_et_artefacts,
-    predire_consommation_kwh,
 )
 
 
@@ -31,7 +31,9 @@ def executer_pipeline(section: str = "tout", afficher_graphiques: bool = True):
 
     # Section 2 : analyse exploratoire
     if section in ("2", "tout"):
-        resume_iqr = section2_analyse_exploratoire(df_nettoye, afficher_graphiques=afficher_graphiques)
+        resume_iqr = section2_analyse_exploratoire(
+            df_nettoye, afficher_graphiques=afficher_graphiques
+        )
         if section == "2":
             print("Section 2 terminée avec succès.")
             return {"df_nettoye": df_nettoye, "resume_iqr": resume_iqr}
@@ -68,7 +70,9 @@ def executer_pipeline(section: str = "tout", afficher_graphiques: bool = True):
         return {"donnees_prep": donnees_prep, "resultats_opt": resultats_opt}
 
     # Section 7 : sauvegarde des artefacts et journalisation MLflow
-    resultats_mlflow = section7_enregistrer_mlflow_et_artefacts(donnees_prep, resultats_opt)
+    resultats_mlflow = section7_enregistrer_mlflow_et_artefacts(
+        donnees_prep, resultats_opt
+    )
 
     # Test rapide d'inférence depuis les artefacts sauvegardés
     exemple_kwh = predire_consommation_kwh(
@@ -93,7 +97,9 @@ if __name__ == "__main__":
     SECTION_A_EXECUTER = "tout"
     AFFICHER_GRAPHIQUES = False
 
-    parser = argparse.ArgumentParser(description="Exécution unitaire par section du pipeline EV.")
+    parser = argparse.ArgumentParser(
+        description="Exécution unitaire par section du pipeline EV."
+    )
     parser.add_argument(
         "--section",
         choices=["1", "2", "3", "4", "5", "6", "7", "tout"],

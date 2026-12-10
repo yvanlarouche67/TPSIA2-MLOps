@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Module de fonctions unitaires pour le pipeline d'analyse et de modélisation
 de la consommation énergétique d'un véhicule électrique.
@@ -6,13 +5,13 @@ de la consommation énergétique d'un véhicule électrique.
 Auteur : Yvan Larouche
 """
 
-from datetime import datetime, timezone
 import hashlib
 import json
 import logging
 import math
 import os
 import time
+from datetime import UTC, datetime
 
 import joblib
 import matplotlib.pyplot as plt
@@ -20,13 +19,13 @@ import mlflow
 import numpy as np
 import pandas as pd
 import scipy.stats as sts
+import statsmodels.api as sm
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import GridSearchCV, train_test_split
 from sklearn.preprocessing import PowerTransformer, StandardScaler
 from sklearn.tree import DecisionTreeRegressor
-import statsmodels.api as sm
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
@@ -238,7 +237,7 @@ def section1_charger_et_preparer_donnees(
         _enregistrer_tracabilite_extraction(
             fichier_manifeste,
             {
-                "horodatage_utc": datetime.now(timezone.utc).isoformat(),
+                "horodatage_utc": datetime.now(UTC).isoformat(),
                 "mode": "sources_brutes",
                 "sources": [
                     {
@@ -254,7 +253,7 @@ def section1_charger_et_preparer_donnees(
                 ],
                 "lignes_fusionnees": int(df_fusionne.shape[0]),
                 "lignes_na_supprimees": int(nb_supprimees_na),
-                "lignes_finales": int(len(mat_net_fin)),
+                "lignes_finales": len(mat_net_fin),
                 "fichier_sortie": fichier_nettoye_fallback,
             },
         )
@@ -271,15 +270,15 @@ def section1_charger_et_preparer_donnees(
         _enregistrer_tracabilite_extraction(
             fichier_manifeste,
             {
-                "horodatage_utc": datetime.now(timezone.utc).isoformat(),
+                "horodatage_utc": datetime.now(UTC).isoformat(),
                 "mode": "fallback_nettoye",
                 "sources": [
                     {
                         "fichier": fichier_nettoye_fallback,
-                        "lignes": int(len(mat_net_fin)),
+                        "lignes": len(mat_net_fin),
                     }
                 ],
-                "lignes_finales": int(len(mat_net_fin)),
+                "lignes_finales": len(mat_net_fin),
                 "fichier_sortie": fichier_nettoye_fallback,
             },
         )
@@ -942,8 +941,8 @@ def section7_enregistrer_mlflow_et_artefacts(
         mlflow.log_param("algorithme", "GradientBoostingRegressor")
         mlflow.log_param("test_size", 0.3)
         mlflow.log_param("random_state", 42)
-        mlflow.log_param("n_train", int(len(donnees_prep["X_train"])))
-        mlflow.log_param("n_test", int(len(donnees_prep["X_test"])))
+        mlflow.log_param("n_train", len(donnees_prep["X_train"]))
+        mlflow.log_param("n_test", len(donnees_prep["X_test"]))
         for cle, valeur in resultats_optimisation["best_params"].items():
             mlflow.log_param(cle, valeur)
 
@@ -979,7 +978,7 @@ def section7_enregistrer_mlflow_et_artefacts(
         metadata_payload = {
             "version_modele": version_modele,
             "run_id": run_id,
-            "horodatage_utc": datetime.now(timezone.utc).isoformat(),
+            "horodatage_utc": datetime.now(UTC).isoformat(),
             "features_entree": COLONNES_FEATURES,
             "cible": COLONNE_CIBLE,
             "sha256": {
@@ -1005,7 +1004,13 @@ def section7_enregistrer_mlflow_et_artefacts(
                 registered_model_name=nom_modele_registre,
                 skops_trusted_types=["sklearn.tree._tree.Tree"],
             )
-        except Exception as exc:
+        except (
+            RuntimeError,
+            ValueError,
+            TypeError,
+            OSError,
+            mlflow.MlflowException,
+        ) as exc:
             logger.warning("evenement=model_registry_ignore erreur=%s", exc)
             mlflow.sklearn.log_model(
                 best_model,

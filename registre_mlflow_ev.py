@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Gestion du Model Registry MLflow, de l'alias « champion », du rollback
 et du manifeste de traçabilité pour la consommation énergétique VE (kWh).
@@ -6,9 +5,9 @@ et du manifeste de traçabilité pour la consommation énergétique VE (kWh).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -83,7 +82,7 @@ def enregistrer_et_promouvoir_run(
 
     infos = {
         "action": "enregistrer_et_promouvoir",
-        "horodatage_utc": datetime.now(timezone.utc).isoformat(),
+        "horodatage_utc": datetime.now(UTC).isoformat(),
         "tracking_uri": tracking_uri,
         "run_id": run_id,
         "nom_modele_registre": nom_modele_registre,
@@ -121,7 +120,7 @@ def basculer_version_alias(
     run = client.get_run(mv.run_id)
     infos = {
         "action": motif,
-        "horodatage_utc": datetime.now(timezone.utc).isoformat(),
+        "horodatage_utc": datetime.now(UTC).isoformat(),
         "tracking_uri": tracking_uri,
         "run_id": mv.run_id,
         "nom_modele_registre": nom_modele_registre,
@@ -195,20 +194,28 @@ def _cli() -> None:
         "utiliser-version",
         help="Déplace l'alias vers une version donnée (promotion ou rollback).",
     )
-    p_ver.add_argument("--version", required=True, help="Numéro de version (ex. 1 ou 2).")
+    p_ver.add_argument(
+        "--version", required=True, help="Numéro de version (ex. 1 ou 2)."
+    )
     p_ver.add_argument("--modele", default=MODELE_REGISTRE_DEFAUT)
     p_ver.add_argument("--alias", default=ALIAS_DEFAUT)
     p_ver.add_argument("--motif", default="rollback_ou_promotion")
     p_ver.add_argument("--uri", default=URI_DEFAUT)
 
-    p_lst = sous.add_parser("lister", help="Liste les versions du modèle dans le registre.")
+    p_lst = sous.add_parser(
+        "lister", help="Liste les versions du modèle dans le registre."
+    )
     p_lst.add_argument("--modele", default=MODELE_REGISTRE_DEFAUT)
     p_lst.add_argument("--uri", default=URI_DEFAUT)
 
     args = parser.parse_args()
 
     if args.commande == "dernier-run":
-        print(obtenir_dernier_run_id(nom_experience=args.experience, tracking_uri=args.uri))
+        print(
+            obtenir_dernier_run_id(
+                nom_experience=args.experience, tracking_uri=args.uri
+            )
+        )
     elif args.commande == "promouvoir-run":
         res = enregistrer_et_promouvoir_run(
             run_id=args.run_id,

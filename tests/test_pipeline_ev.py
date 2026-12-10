@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Tests unitaires (pytest) pour valider l'extraction, la préparation des données,
 l'absence de fuite de données (Data Leakage), l'entraînement, l'évaluation,
@@ -231,7 +230,8 @@ def test_section7_mlflow_et_versionnage_artefacts(tmp_path, monkeypatch):
     assert os.path.exists(res["chemin_rapport"])
     assert os.path.exists(res["chemin_metadata"])
 
-    meta = json.loads(open(res["chemin_metadata"], encoding="utf-8").read())
+    with open(res["chemin_metadata"], encoding="utf-8") as f:
+        meta = json.load(f)
     assert meta["version_modele"] == "1.0.0-test"
     assert meta["run_id"] == res["run_id"]
     assert len(meta["sha256"]["best_gbr_model.joblib"]) == 64

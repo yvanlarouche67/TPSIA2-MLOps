@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #!/usr/bin/env python3
 """
 Lanceur de tâches multiplateforme pour le TP MLOps Véhicule Électrique (TPMPDSIA).
@@ -11,6 +10,7 @@ Exemples :
     py -3.12 taches.py api
     py -3.12 taches.py tests
 """
+
 from __future__ import annotations
 
 import os
@@ -32,10 +32,12 @@ ENV = {
 
 def lancer(*args: str, python: bool = True) -> None:
     if python and not PY.exists():
-        sys.exit("Environnement .venv absent : lancez d'abord « py -3.12 taches.py installer ».")
+        sys.exit(
+            "Environnement .venv absent : lancez d'abord « py -3.12 taches.py installer »."
+        )
     commande = [str(PY), *args] if python else list(args)
     print("$", " ".join(commande[1:] if python else commande), flush=True)
-    resultat = subprocess.run(commande, cwd=RACINE, env=ENV)
+    resultat = subprocess.run(commande, check=False, cwd=RACINE, env=ENV)
     if resultat.returncode != 0:
         sys.exit(resultat.returncode)
 
@@ -71,7 +73,15 @@ def pipeline(*_) -> None:
 
 def mlflow(*_) -> None:
     """Démarre l'interface MLflow locale sur http://127.0.0.1:5000 (1 worker)."""
-    py("-m", "mlflow", "ui", "--backend-store-uri", "sqlite:///mlflow.db", "--workers", "1")
+    py(
+        "-m",
+        "mlflow",
+        "ui",
+        "--backend-store-uri",
+        "sqlite:///mlflow.db",
+        "--workers",
+        "1",
+    )
 
 
 def feast_appliquer(*_) -> None:
@@ -95,7 +105,17 @@ def feast_demo(*_) -> None:
 
 def api(*args: str) -> None:
     """Démarre l'API FastAPI (api_ev.py) avec Uvicorn sur le port 8000."""
-    py("-m", "uvicorn", "api_ev:app", "--host", "127.0.0.1", "--port", "8000", "--reload", *args)
+    py(
+        "-m",
+        "uvicorn",
+        "api_ev:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--reload",
+        *args,
+    )
 
 
 def tests(*args: str) -> None:
@@ -110,7 +130,9 @@ def image(*_) -> None:
 
 def conteneur(*_) -> None:
     """Démarre le conteneur ve-api sur le port 8000."""
-    docker("run", "-d", "--name", "ve-api", "-p", "8000:8000", "api-consommation-ve:1.0")
+    docker(
+        "run", "-d", "--name", "ve-api", "-p", "8000:8000", "api-consommation-ve:1.0"
+    )
 
 
 def arreter(*_) -> None:
