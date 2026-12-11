@@ -12,6 +12,19 @@ build/
 htmlcov/
 .ruff_cache/
 
+# Secrets et variables locales
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Données volumineuses
+data/raw/*.csv
+data/raw/*.parquet
+data/raw/*.xlsx
+data/processed/*.csv
+
 # Bases locales MLflow et registres locaux
 mlruns/
 mlflow*.db*
